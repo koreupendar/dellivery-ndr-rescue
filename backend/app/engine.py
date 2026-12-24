@@ -34,7 +34,7 @@ def ingest(s, tenant, row, delayed=True):
         b = Brand(name=row["brand"], tenant=tenant, settings={})
         s.add(b)
         s.flush()
-    lang = row["customer"].get("preferred_language", "en").lower()
+    lang = (row["customer"].get("preferred_language") or "en").lower()
     langs = b.settings.get("languages", LANG)
     lang = lang if lang in langs else langs[0]
     c = Case(
@@ -64,6 +64,13 @@ def ingest(s, tenant, row, delayed=True):
         c.state = "closed"
     else:
         greeting = b.settings.get("greeting", "")
+        if not greeting and b.settings.get("tone") == "Formal":
+            greeting = {
+                "en": "Hello.",
+                "hi": "नमस्कार।",
+                "hinglish": "Namaste.",
+                "ta": "வணக்கம்.",
+            }[lang]
         note(
             s,
             c,

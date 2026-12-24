@@ -132,8 +132,17 @@ def process(jid, kind, target, attempt):
         carrier = tms.Carrier(cfg.KEY)
         v = carrier.feed(page) if kind == "poll" else {"data": [carrier.lookup(target)]}
         with Session.begin() as s:
+            known = set(
+                s.scalars(
+                    select(Case.event).where(
+                        Case.tenant == cfg.TENANT,
+                        Case.event.in_([row["ndr_id"] for row in v["data"]]),
+                    )
+                )
+            )
             for row in v["data"]:
-                ingest(s, cfg.TENANT, row)
+                if row["ndr_id"] not in known:
+                    ingest(s, cfg.TENANT, row)
             if kind == "poll":
                 s.get(Meta, "page").value = v["next_page"] or 1
                 repeat = 4 if v["next_page"] else int(cfg.get("POLL_SECONDS", "240"))
@@ -176,7 +185,7 @@ def run_one(action=None):
                 return True
             terminal = (attempt >= 5 or code < 500 and code != 429) and kind != "poll"
             j.state = "dead" if terminal else "queued"
-            j.error = str(code)
+            j.error = str(code) if isinstance(ex, tms.Failure) else type(ex).__name__
             j.due = now() + max(
                 getattr(ex, "delay", 0),
                 min(300, 2 ** min(attempt, 9)) + random.randint(0, 3),
