@@ -1,0 +1,395 @@
+import { useEffect, useRef, useState } from "react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  CheckCheck,
+  CalendarDays,
+  CreditCard,
+  Headphones,
+  MapPin,
+  RotateCcw,
+  Send,
+  LockKeyhole,
+  Truck,
+  ShieldCheck,
+} from "lucide-react";
+import { api, clock, Detail, lang, open, Msg, money, states } from "./api";
+
+export function Messages({
+  items,
+  staff = false,
+}: {
+  items: Msg[];
+  staff?: boolean;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (box.current) box.current.scrollTop = box.current.scrollHeight;
+  }, [items.length]);
+  return (
+    <div className="messages" role="log" aria-label="Messages" ref={box}>
+      {items.map((m) => (
+        <div
+          key={m.id}
+          className={
+            "bubble " +
+            ((staff ? m.role !== "customer" : m.role === "customer")
+              ? "sent"
+              : "received")
+          }
+        >
+          <small>
+            {m.role === "assistant"
+              ? "Rescue assistant"
+              : m.role === "agent"
+                ? "Support agent"
+                : staff
+                  ? "Customer"
+                  : "You"}
+          </small>
+          {m.text}
+          <span>
+            {clock(m.at)}
+            {m.role === "customer" && <CheckCheck size={14} />}
+          </span>
+        </div>
+      ))}
+      {!items.length && <p>Conversation unavailable.</p>}
+    </div>
+  );
+}
+const labels: Record<string, string[]> = {
+  reattempt: ["Reschedule", "समय बदलें", "Time badlein", "நேரம் மாற்று"],
+  address: ["Update address", "पता बदलें", "Address badlein", "முகவரி மாற்று"],
+  "payment-mode": [
+    "Pay online",
+    "ऑनलाइन भुगतान",
+    "Online pay karein",
+    "ஆன்லைனில் செலுத்து",
+  ],
+  rto: ["Return order", "वापस भेजें", "Wapas bhejein", "திருப்பி அனுப்பு"],
+  human: ["Talk to support", "सहायता लें", "Support se baat", "உதவி"],
+  confirm: ["Yes, confirm", "हाँ, पुष्टि करें", "Haan, confirm", "ஆம், உறுதி"],
+  cancel: ["Cancel", "रद्द करें", "Cancel karein", "ரத்து"],
+  morning: ["Morning", "सुबह", "Subah", "காலை"],
+  afternoon: ["Afternoon", "दोपहर", "Dopahar", "மதியம்"],
+  evening: ["Evening", "शाम", "Shaam", "மாலை"],
+  type: ["Type a message", "संदेश लिखें", "Message likhein", "செய்தி அனுப்பவும்"],
+  line1: [
+    "House number and street",
+    "मकान नंबर और सड़क",
+    "House number aur street",
+    "வீட்டு எண், தெரு",
+  ],
+  landmark: ["Landmark", "लैंडमार्क", "Landmark", "அடையாளம்"],
+  city: ["City", "शहर", "Shehar", "நகரம்"],
+  pincode: ["Pincode", "पिनकोड", "Pincode", "அஞ்சல் குறியீடு"],
+  save: [
+    "Check address",
+    "पता जाँचें",
+    "Address check karein",
+    "முகவரியைச் சரிபார்",
+  ],
+};
+const icons: Record<string, typeof MapPin> = {
+  reattempt: CalendarDays,
+  address: MapPin,
+  "payment-mode": CreditCard,
+  rto: RotateCcw,
+  human: Headphones,
+};
+export function Chat({
+  id,
+  token,
+  back,
+}: {
+  id: string;
+  token: string;
+  back?: () => void;
+}) {
+  const [c, set] = useState<Detail>(),
+    [text, write] = useState(""),
+    [busy, wait] = useState(false),
+    [error, warn] = useState(""),
+    [refusing, refuse] = useState(false);
+  const path = "/api/cases/" + id;
+  useEffect(() => {
+    let live = true;
+    const reload = () =>
+      api<Detail>(path, token)
+        .then((v) => {
+          if (live) set((x) => (x && x.version > v.version ? x : v));
+        })
+        .catch((e) => warn(e.message));
+    reload();
+    let timer = setInterval(() => {
+      if (!document.hidden) reload();
+    }, 7000);
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
+  }, [path, token]);
+  if (!c)
+    return <div className="center">{error || "Opening your secure chat…"}</div>;
+  const l = (k: string) => labels[k]?.[Object.keys(lang).indexOf(c.lang)] || k;
+  async function send(
+    message: string,
+    choice = "",
+    fields?: Record<string, string>,
+    newLang = "",
+  ) {
+    if (!c || !message.trim() || busy) return;
+    wait(true);
+    warn("");
+    try {
+      const v = await api<Detail>(path + "/messages", token, {
+        text: message,
+        choice,
+        lang: newLang,
+        fields,
+        version: c.version,
+        nonce: c.pending.nonce || "",
+        request_id: crypto.randomUUID(),
+      });
+      set(v);
+      write("");
+      refuse(false);
+    } catch (e) {
+      warn((e as Error).message);
+      api<Detail>(path, token)
+        .then(set)
+        .catch(() => {});
+    } finally {
+      wait(false);
+    }
+  }
+  const first =
+    (
+      {
+        ADDRESS_ISSUE: "address",
+        COD_NOT_READY: "payment-mode",
+        CUSTOMER_REFUSED: "rto",
+      } as Record<string, string>
+    )[c.reason] || "reattempt";
+  const allowed = c.settings.actions || Object.keys(icons).slice(0, 4);
+  const order = [...new Set([first, ...allowed, "human"])].filter(
+    (k) =>
+      (k === "human" || allowed.includes(k)) &&
+      (k !== "payment-mode" || c.mode === "COD"),
+  );
+  const finished = !open(c),
+    pending = ["pending", "uncertain"].includes(c.state);
+  const quick = (k: string) => {
+    const I = icons[k];
+    return (
+      <button
+        key={k}
+        disabled={busy}
+        onClick={() => (k === "rto" ? refuse(true) : send(l(k), k))}
+      >
+        {I && <I size={16} />}
+        {l(k)}
+      </button>
+    );
+  };
+  return (
+    <div className="chat-screen">
+      <section
+        className="chat"
+        style={
+          { "--brand": c.settings.color || "#12654d" } as React.CSSProperties
+        }
+      >
+        <header>
+          {back && (
+            <button aria-label="Back to desk" onClick={back}>
+              <ArrowLeft />
+            </button>
+          )}
+          <div className="chatmark">
+            {c.settings.logo || <Truck size={24} />}
+          </div>
+          <div className="grow">
+            <h3>{c.brand}</h3>
+            <small>
+              {c.demo ? "Simulated delivery" : "Delivery support"} · Web chat
+            </small>
+          </div>
+          <select
+            aria-label="Language"
+            value={c.lang}
+            disabled={busy || finished || pending || c.state === "human"}
+            onChange={(e) =>
+              send(e.target.value, "language", undefined, e.target.value)
+            }
+          >
+            {(c.settings.languages || Object.keys(lang)).map((k) => (
+              <option value={k} key={k}>
+                {lang[k]}
+              </option>
+            ))}
+          </select>
+        </header>
+        <div className="shipment">
+          <span>{c.awb}</span>
+          <span>
+            {c.mode.replaceAll("_", " ")} · {money(c.amount)}
+          </span>
+        </div>
+        <Messages items={c.messages} />
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+        {busy && (
+          <div className="typing" aria-label="Processing">
+            •••
+          </div>
+        )}
+        {finished ? (
+          <div className="closure">
+            <ShieldCheck size={18} />
+            {states[c.state]}
+          </div>
+        ) : (
+          <>
+            <div className="choices">
+              {c.state === "human" ? (
+                <span className="inline">
+                  <Headphones size={16} /> Support requested · Automation paused
+                </span>
+              ) : pending ? (
+                <span>Checking with the courier…</span>
+              ) : refusing ? (
+                <>
+                  {[
+                    "No longer needed",
+                    "Not ordered",
+                    "Delivery delay",
+                    "Payment issue",
+                    "Other",
+                    "Prefer not to say",
+                  ].map((r) => (
+                    <button
+                      key={r}
+                      onClick={() =>
+                        send(l("rto") + " · " + r, "rto", { reason: r })
+                      }
+                    >
+                      {r}
+                    </button>
+                  ))}
+                  <button onClick={() => refuse(false)}>Back</button>
+                </>
+              ) : c.state === "confirmation" ? (
+                <>
+                  {quick("confirm")}
+                  {quick("cancel")}
+                </>
+              ) : c.state === "address" ? (
+                <form
+                  className="address"
+                  key={c.version}
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    send(
+                      l("save"),
+                      "address",
+                      Object.fromEntries(
+                        new FormData(e.currentTarget),
+                      ) as Record<string, string>,
+                    );
+                  }}
+                >
+                  {["line1", "landmark", "city", "pincode"].map((k) => (
+                    <input
+                      required
+                      name={k}
+                      key={k}
+                      maxLength={k === "pincode" ? 6 : 145}
+                      aria-label={l(k)}
+                      placeholder={l(k)}
+                      defaultValue={
+                        c.pending.data?.[k] || (k === "city" ? c.city : "")
+                      }
+                      inputMode={k === "pincode" ? "numeric" : "text"}
+                      pattern={k === "pincode" ? "[0-9]{6}" : undefined}
+                    />
+                  ))}
+                  <button disabled={busy}>
+                    {l("save")}
+                    <ArrowRight size={16} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => send(l("cancel"), "cancel")}
+                  >
+                    {l("cancel")}
+                  </button>
+                </form>
+              ) : c.state === "date" ? (
+                c.days.map((d) => (
+                  <button
+                    disabled={busy}
+                    key={d}
+                    onClick={() => send(d, "reattempt")}
+                  >
+                    {new Date(d + "T12:00:00+05:30").toLocaleDateString(
+                      c.lang === "hi"
+                        ? "hi-IN"
+                        : c.lang === "ta"
+                          ? "ta-IN"
+                          : "en-IN",
+                      {
+                        day: "numeric",
+                        month: "short",
+                        weekday: "short",
+                        timeZone: "Asia/Kolkata",
+                      },
+                    )}
+                  </button>
+                ))
+              ) : c.state === "slot" ? (
+                ["morning", "afternoon", "evening"].map((k) => (
+                  <button
+                    key={k}
+                    disabled={busy}
+                    onClick={() => send(l(k), "reattempt")}
+                  >
+                    {l(k)}
+                  </button>
+                ))
+              ) : (
+                order.map(quick)
+              )}
+            </div>
+            <form
+              className="composer"
+              onSubmit={(e) => {
+                e.preventDefault();
+                send(text);
+              }}
+            >
+              <input
+                maxLength={750}
+                value={text}
+                onChange={(e) => write(e.target.value)}
+                aria-label="Message"
+                placeholder={l("type")}
+              />
+              <button aria-label="Send message" disabled={busy || !text.trim()}>
+                <Send size={19} />
+              </button>
+            </form>
+          </>
+        )}
+        <footer>
+          <LockKeyhole size={12} /> Never share an OTP or UPI PIN.{" "}
+          {finished ? "" : "Type STOP to opt out."}
+        </footer>
+      </section>
+    </div>
+  );
+}

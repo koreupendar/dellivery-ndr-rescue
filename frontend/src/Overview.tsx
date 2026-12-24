@@ -1,0 +1,372 @@
+import { useState } from "react";
+import {
+  Package,
+  Clock3,
+  CircleCheckBig,
+  Headphones,
+  ArrowUpRight,
+  Activity,
+} from "lucide-react";
+import {
+  Row,
+  getStats,
+  group,
+  reason,
+  dateKey,
+  open,
+  lang,
+  states,
+  Desk,
+} from "./api";
+const colors = [
+  "#168767",
+  "#92d6b4",
+  "#f9ba64",
+  "#888ad4",
+  "#88bce5",
+  "#9fa9b0",
+];
+function series(rows: Row[], n: number) {
+  const today = Date.now();
+  return Array.from({ length: n }, (_, i) => {
+    const date = new Date(today - (n - i - 1) * 86400000),
+      key = dateKey(+date);
+    return {
+      label: date.toLocaleDateString("en-IN", {
+        day: "numeric",
+        month: "short",
+        timeZone: "Asia/Kolkata",
+      }),
+      all: rows.filter((x) => dateKey(x.failed * 1000) === key).length,
+      done: rows.filter(
+        (x) => x.state === "resolved" && dateKey(x.resolved * 1000) === key,
+      ).length,
+    };
+  });
+}
+function Line({
+  values,
+  color,
+  id,
+  scale,
+  dash = false,
+}: {
+  values: number[];
+  color: string;
+  id: string;
+  scale: number;
+  dash?: boolean;
+}) {
+  const small = id !== "area",
+    w = small ? 86 : 600,
+    h = small ? 26 : 165;
+  const pts = values.map((v, i) => [
+    (w * i) / (values.length - 1),
+    h - (v * h) / scale,
+  ]);
+  const path = pts
+    .map(([x, y], i) => {
+      if (!i) return "M" + x + "," + y;
+      const [a, b] = pts[i - 1],
+        m = (a + x) / 2;
+      return "C" + [m, b, m, y, x, y].join(",");
+    })
+    .join(" ");
+  return (
+    <g>
+      {!dash && (
+        <>
+          <defs>
+            <linearGradient id={id} x2="0" y2="1">
+              <stop stopColor={color} stopOpacity=".24" />
+              <stop offset="1" stopColor={color} stopOpacity=".01" />
+            </linearGradient>
+          </defs>
+          <path
+            d={path + "L" + w + "," + h + "L0," + h + "Z"}
+            fill={"url(#" + id + ")"}
+          />
+        </>
+      )}
+      <path
+        d={path}
+        stroke={color}
+        fill="none"
+        strokeWidth={small ? 1.8 : 2.5}
+        vectorEffect="non-scaling-stroke"
+        strokeDasharray={dash ? "5 5" : undefined}
+      />
+      {!small &&
+        pts.map(([x, y], j) => (
+          <circle
+            key={j}
+            cx={x}
+            cy={y}
+            r="3"
+            fill="white"
+            stroke={color}
+            strokeWidth="2"
+          />
+        ))}
+    </g>
+  );
+}
+type Props = { rows: Row[]; n: number };
+export function Cards({ rows, n, go }: Props & { go: (k: string) => void }) {
+  const s = getStats(rows);
+  const cards = [
+    ["All NDRs", s.total, Package, "all", "#168767"],
+    ["Open cases", s.open, Clock3, "open", "#df922e"],
+    ["Resolved", s.resolved, CircleCheckBig, "resolved", "#427fcd"],
+    ["Needs support", s.needs, Headphones, "human", "#9768c9"],
+  ] as const;
+  return (
+    <div className="kpis">
+      {cards.map(([label, v, Icon, key, color]) => {
+        const trend = series(
+          rows.filter(
+            (c) =>
+              key === "all" || (key === "open" ? open(c) : c.state === key),
+          ),
+          n,
+        ).map((d) => d.all);
+        return (
+          <button className="panel kpi" key={key} onClick={() => go(key)}>
+            <div className="flex items-center gap-2">
+              <span
+                className="mini-icon"
+                style={{ color, background: color + "16" }}
+              >
+                <Icon size={17} />
+              </span>
+              {label}
+              <ArrowUpRight size={15} className="ml-auto text-slate-400" />
+            </div>
+            <div className="flex items-end justify-between">
+              <strong>{v.toLocaleString("en-IN")}</strong>
+              <svg width="90" height="33" viewBox="-1 -3 89 32">
+                <Line
+                  values={trend}
+                  color={color}
+                  id={key}
+                  scale={Math.max(1, ...trend)}
+                />
+              </svg>
+            </div>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+export function Charts({ rows, n }: Props) {
+  const [hover, focus] = useState<number | null>(null);
+  const d = series(rows, n),
+    y = Math.max(
+      4,
+      Math.ceil(Math.max(...d.map((x) => Math.max(x.all, x.done))) / 4) * 4,
+    );
+  const groups = group(rows.map((x) => reason[x.reason] || x.reason));
+  let pos = 0;
+  return (
+    <div className="charts">
+      <section className="panel plot">
+        <div className="title">
+          <h3>Recovery activity</h3>
+          <div className="legend">
+            <i /> NDRs <i /> Resolved
+          </div>
+        </div>
+        <div
+          className="graph"
+          role="img"
+          aria-label={d
+            .map(
+              (x) => x.label + " " + x.all + " cases, " + x.done + " resolved",
+            )
+            .join(", ")}
+          onMouseLeave={() => focus(null)}
+        >
+          {[0, 1, 2, 3, 4].map((i) => (
+            <div key={i} className="axis" style={{ bottom: i * 25 + "%" }}>
+              <span>{(y * i) / 4}</span>
+            </div>
+          ))}
+          <svg viewBox="0 0 600 165" preserveAspectRatio="none">
+            <Line
+              values={d.map((x) => x.all)}
+              scale={y}
+              id="area"
+              color={colors[0]}
+            />
+            <Line
+              values={d.map((x) => x.done)}
+              scale={y}
+              id="area"
+              color="#8a8cd9"
+              dash
+            />
+          </svg>
+          {d.map((x, i) => (
+            <div
+              key={i}
+              onPointerEnter={() => focus(i)}
+              className="tick"
+              style={{ left: (i * 100) / (n - 1) + "%", width: 100 / n + "%" }}
+            >
+              {(n <= 7 || i % Math.ceil(n / 6) === 0) && <span>{x.label}</span>}
+            </div>
+          ))}
+          {hover !== null && d[hover] && (
+            <div
+              className="tip"
+              style={{
+                left: Math.min(75, Math.max(2, (hover * 100) / (n - 1))) + "%",
+              }}
+            >
+              {d[hover].label} · {d[hover].all} NDRs
+              <br />
+              {d[hover].done} resolved
+            </div>
+          )}
+        </div>
+      </section>
+      <section className="panel reasons">
+        <div className="title">
+          <h3>Failure reasons</h3>
+          <Activity size={17} />
+        </div>
+        <div className="reasons-inner">
+          <div className="reason-wheel">
+            <svg viewBox="0 0 120 120">
+              <circle
+                cx="60"
+                cy="60"
+                r="49"
+                stroke="#edf1ef"
+                strokeWidth="15"
+                fill="none"
+              />
+              {groups.map(([name, v], i) => {
+                let start = pos;
+                pos += (100 * v) / rows.length;
+                return (
+                  <circle
+                    key={name}
+                    cx="60"
+                    cy="60"
+                    r="49"
+                    fill="none"
+                    strokeWidth="15"
+                    stroke={colors[i % 6]}
+                    pathLength={100}
+                    strokeDasharray={Math.max(0.2, pos - start - 1) + " 100"}
+                    strokeDashoffset={-start}
+                    transform="rotate(-90 60 60)"
+                  />
+                );
+              })}
+            </svg>
+            <b>
+              {rows.length}
+              <small>Total NDRs</small>
+            </b>
+          </div>
+          <div className="distribution">
+            {groups.map(([name, v], i) => (
+              <div key={name}>
+                <i style={{ background: colors[i % 6] }} />
+                {name}
+                <b title={v + " cases"}>
+                  {Math.round((100 * v) / rows.length)}%
+                </b>
+              </div>
+            ))}
+            {!groups.length && "No events yet"}
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}
+export function Analytics({ desk, rows, n }: Props & { desk: Desk }) {
+  const s = getStats(rows);
+  return (
+    <>
+      <Charts rows={rows} n={n} />
+      <div className="analytics">
+        {[
+          [
+            "Chats started within 30 min",
+            rows.filter((x) => x.created - x.failed <= 1800).length,
+          ],
+          ["Median resolution", s.median === null ? "—" : s.median + " min"],
+          ["Recovery actions", s.actions],
+          [
+            "Payment pending",
+            rows.filter((x) => x.state === "payment_pending").length,
+          ],
+          ["Replies received", rows.filter((x) => x.responded).length],
+          ["Awaiting reply", rows.filter((x) => x.state === "waiting").length],
+        ].map(([label, v]) => (
+          <article key={label} className="panel">
+            <p>{label}</p>
+            <h2>{v}</h2>
+          </article>
+        ))}
+      </div>
+      <div className="charts">
+        {["Outcomes", "Languages"].map((name, i) => (
+          <section className="panel bars" key={name}>
+            <h3>{name}</h3>
+            {group(
+              rows.map((x) =>
+                i ? lang[x.lang] : x.outcome || states[x.state],
+              ),
+            ).map(([k, v]) => (
+              <div key={k}>
+                <label>
+                  {k}
+                  <strong>{v}</strong>
+                </label>
+                <div>
+                  <div style={{ width: (v * 100) / rows.length + "%" }} />
+                </div>
+              </div>
+            ))}
+          </section>
+        ))}
+      </div>
+      <section className="panel pad">
+        <h3>Cost and measurement</h3>
+        <p>
+          The {s.actions} address and scheduling actions are intermediate
+          results. At ₹150–200 per return, the most freight at stake for this
+          group is ₹{(s.actions * 200).toLocaleString("en-IN")}. Final delivery
+          and avoided returns are unverified. Savings and cost per confirmed
+          rescue are unknown.
+        </p>
+        <p>
+          Time to resolution runs from failed attempt to verified action,
+          including returns. Starting a chat does not prove customer reach. All
+          dates use IST.
+        </p>
+        {desk.role === "admin" && (
+          <>
+            <h3>AI usage · All time</h3>
+            {desk.usage.length ? (
+              desk.usage.map(([p, m, c, t, amt, ms]) => (
+                <p key={p + m}>
+                  {p} / {m} · {c} requests · {t} tokens · USD {amt.toFixed(4)}{" "}
+                  reserved · {Math.round(ms)} ms average
+                </p>
+              ))
+            ) : (
+              <p>No provider calls recorded. Local rules are active.</p>
+            )}
+          </>
+        )}
+      </section>
+    </>
+  );
+}
