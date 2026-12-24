@@ -1,12 +1,17 @@
 """Create pilot tables. No direct browser reads of private tables."""
+
 from alembic import op
 from app.db import Base
-revision="v1"
-down_revision=None
+
+revision = "v1"
+down_revision = None
+
+
 def upgrade():
-    bind=op.get_bind()
+    bind = op.get_bind()
     Base.metadata.create_all(bind)
-    if bind.dialect.name!="postgresql":return
+    if bind.dialect.name != "postgresql":
+        return
     for t in Base.metadata.sorted_tables:
         op.execute(f'ALTER TABLE "{t.name}" ENABLE ROW LEVEL SECURITY')
     # Supabase clients receive opaque change notifications only.
@@ -22,5 +27,9 @@ def upgrade():
         ALTER PUBLICATION supabase_realtime ADD TABLE rescue_signals;
       END IF;
     END $$""")
+
+
 def downgrade():
-    raise RuntimeError("Destructive downgrades are disabled. Restore a reviewed backup.")
+    raise RuntimeError(
+        "Destructive downgrades are disabled. Restore a reviewed backup."
+    )

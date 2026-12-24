@@ -1,0 +1,564 @@
+import hmac, logging, threading, re, json
+from collections import defaultdict, deque
+from contextlib import asynccontextmanager
+from typing import Literal
+from fastapi import FastAPI, Request, HTTPException, Depends
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field, ConfigDict, model_validator
+from sqlalchemy import select, func, text
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm.exc import StaleDataError
+from . import config as cfg, worker, engine, auth, tms, language, demo
+from .db import (
+    Session,
+    Base,
+    engine as sql,
+    sqlite,
+    now,
+    uid,
+    Case,
+    Action,
+    Message,
+    Tenant,
+    Ticket,
+    Meta,
+    Audit,
+    Brand,
+    Usage,
+    Job,
+    lock,
+    enqueue,
+    audit,
+    note,
+)
+from .copybook import say
+
+
+def initialize():
+    if sqlite:
+        Base.metadata.create_all(sql)
+    with Session.begin() as s:
+        if not s.get(Tenant, cfg.TENANT):
+            s.add(Tenant(id=cfg.TENANT))
+            s.flush()
+            if cfg.DEMO:
+                demo.seed(s, cfg.TENANT)
+        for name, value in [("page", 1), ("budget", 0)]:
+            if not s.get(Meta, name):
+                s.add(Meta(id=name, value=value))
+        if cfg.MODE in ("sandbox", "production") and not s.scalar(
+            select(Job.id).filter_by(kind="poll")
+        ):
+            enqueue(s, "poll", cfg.TENANT)
+
+
+@asynccontextmanager
+async def lifespan(app):
+    initialize()
+    stop = threading.Event()
+    if cfg.get("SENTRY_DSN"):
+        import sentry_sdk
+
+        sentry_sdk.init(
+            dsn=cfg.get("SENTRY_DSN"),
+            send_default_pii=False,
+            before_send=lambda event, hint: {
+                "event_id": event["event_id"],
+                "message": "Backend exception",
+                "level": "error",
+            },
+            traces_sample_rate=0,
+        )
+    if cfg.MODE != "test" and cfg.get("WORKER", "true") == "true":
+        t = threading.Thread(target=worker.loop, args=(stop,), daemon=True)
+        t.start()
+    yield
+    stop.set()
+
+
+app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[cfg.ORIGIN]
+    + (["http://localhost:5173", "http://127.0.0.1:4173"] if cfg.DEMO else []),
+    allow_methods=["GET", "POST", "PUT"],
+    allow_headers=["Authorization", "Content-Type", "X-Webhook-Token"],
+)
+hits = defaultdict(deque)
+log = logging.getLogger("uvicorn.error")
+
+
+@app.middleware("http")
+async def protect(r: Request, next_handler):
+    rid = uid()
+    endpoint = r.url.path
+    if cfg.DEMO and r.url.hostname not in ("localhost", "127.0.0.1", "testserver"):
+        return JSONResponse({}, 403)
+    if r.method in ("POST", "PUT"):
+        size = r.headers.get("content-length", "0")
+        if (
+            not size.isdecimal()
+            or int(size) > 16384
+            or r.headers.get("transfer-encoding")
+        ):
+            return JSONResponse({"detail": "Invalid body size"}, 413)
+        if len(await r.body()) > 16384:
+            return JSONResponse({}, 413)
+    ip = r.client.host if r.client else "unknown"
+    if not sqlite:
+        ip = r.headers.get("x-forwarded-for", ip).split(",")[-1].strip()
+    if endpoint != "/health" and r.method != "OPTIONS":
+        key = (ip, endpoint if endpoint in ("/api/session", "/api/demo") else "api")
+        limit = 8 if key[1] != "api" else 200
+        window = hits[key]
+        while window and window[0] < now() - 60:
+            window.popleft()
+        if len(window) >= limit:
+            return JSONResponse({"detail": "Please wait before retrying"}, 429)
+        window.append(now())
+    try:
+        resp = await next_handler(r)
+    except Exception as exc:
+        log.error(json.dumps({"id": rid, "error": type(exc).__name__}))
+        resp = JSONResponse({"detail": "Service temporarily unavailable"}, 503)
+    resp.headers.update(
+        {
+            "X-Request-ID": rid,
+            "Cache-Control": "no-store",
+            "Referrer-Policy": "no-referrer",
+            "X-Content-Type-Options": "nosniff",
+            "X-Frame-Options": "DENY",
+            "Strict-Transport-Security": "max-age=31536000",
+        }
+    )
+    if r.method == "POST" or resp.status_code >= 400:
+        log.info(json.dumps({"id": rid, "status": resp.status_code}))
+    return resp
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid(r, e):
+    return JSONResponse({"detail": "Check the submitted fields"}, 422)
+
+
+@app.exception_handler(StaleDataError)
+@app.exception_handler(IntegrityError)
+async def conflict(r, e):
+    return JSONResponse({"detail": "Conversation changed. Refresh and retry."}, 409)
+
+
+@app.exception_handler(tms.Failure)
+async def unavailable(r, e):
+    return JSONResponse(
+        {"detail": "Carrier unavailable or shipment invalid"},
+        e.code if e.code in [401, 404, 422, 429] else 503,
+    )
+
+
+class Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+
+class Login(Strict):
+    code: str = Field(min_length=1, max_length=128)
+
+
+class Input(Strict):
+    text: str = Field(min_length=1, max_length=750)
+
+
+class Reply(Input):
+    request_id: str = Field(pattern=r"^[a-zA-Z0-9-]{8,64}$")
+    version: int
+    nonce: str = ""
+    choice: Literal[
+        "",
+        "language",
+        "address",
+        "reattempt",
+        "payment-mode",
+        "rto",
+        "human",
+        "cancel",
+        "confirm",
+    ] = ""
+    fields: dict[str, str] | None = None
+    lang: str = ""
+
+
+class Control(Strict):
+    action: Literal["take", "release", "message"]
+    text: str = Field(default="", max_length=600)
+    version: int
+
+
+class Eval(Strict):
+    awb: str = Field(pattern=r"^[a-zA-Z0-9_-]{1,100}$")
+    tms_api_key: str = Field(pattern=r"^[!-~]{6,512}$")
+
+
+class Options(Strict):
+    name: str = Field(min_length=1, max_length=45)
+    color: str = Field(pattern=r"^#[a-fA-F0-9]{6}$")
+    logo: str = Field(max_length=3, default="")
+    tone: Literal["Friendly", "Formal"] = "Friendly"
+    greeting: str = Field(max_length=65, default="")
+    actions: list[Literal["address", "reattempt", "payment-mode", "rto"]] = Field(
+        min_length=1, max_length=4
+    )
+    languages: list[Literal["en", "hi", "hinglish", "ta"]] = Field(
+        min_length=1, max_length=4
+    )
+    handoff: int = Field(ge=1, le=3)
+
+    @model_validator(mode="after")
+    def safety(self):
+        for t in (self.name, self.greeting, self.logo):
+            if (
+                not re.fullmatch(r"[\w\s!&.'-]*", t)
+                or language.promise(t)
+                or language.sensitive(t)
+                or re.search("http|www|pay|otp|pin|free|confirm|return", t, re.I)
+            ):
+                raise ValueError("Unsafe copy")
+        return self
+
+
+user = Depends(auth.identity)
+
+
+def only_staff(u):
+    auth.require(u, "admin", "agent", "brand")
+
+
+@app.get("/health")
+def health():
+    with Session() as s:
+        w = s.get(Meta, "worker")
+        return {
+            "status": "ok",
+            "database": s.scalar(text("SELECT 1")) == 1,
+            "worker": bool(w and now() - w.value < 150),
+            "demo": cfg.DEMO,
+        }
+
+
+@app.post("/api/demo")
+def start():
+    tenant = cfg.TENANT
+    if not cfg.DEMO:
+        with Session.begin() as s:
+            if (
+                s.scalar(
+                    select(func.count(Tenant.id)).where(Tenant.id.startswith("demo-"))
+                )
+                > 60
+            ):
+                raise HTTPException(429, "Demo capacity reached")
+            tenant = "demo-" + uid()
+            s.add(Tenant(id=tenant, expires=now() + 7200))
+            s.flush()
+            demo.seed(s, tenant)
+    return {"token": auth.issue("admin", tenant, ttl=7100)}
+
+
+@app.post("/api/session")
+def login(body: Login):
+    if cfg.MODE != "sandbox" or not hmac.compare_digest(
+        body.code.encode(), cfg.get("JUDGE_CODE").encode()
+    ):
+        raise HTTPException(401, "Invalid access code")
+    return {"token": auth.issue("agent", cfg.TENANT)}
+
+
+def row(c, b, t):
+    priority = "Normal"
+    why = "First attempt"
+    if c.state in ("human", "uncertain"):
+        priority = "Urgent"
+        why = "Desk attention needed"
+    elif c.state not in engine.TERMINAL and (c.attempt > 1 or now() - c.failed > 1800):
+        priority = "High"
+        why = "Repeat attempt" if c.attempt > 1 else "Over 30 minutes old"
+    return dict(
+        id=c.id,
+        awb=c.awb,
+        brand=b.settings.get("name") or b.name,
+        brand_id=b.id,
+        city=c.city,
+        reason=c.reason,
+        amount=c.amount,
+        mode=c.mode,
+        attempt=c.attempt,
+        failed=c.failed,
+        updated=c.updated,
+        created=c.created,
+        resolved=c.resolved,
+        lang=c.lang,
+        state=c.state,
+        outcome=c.outcome,
+        responded=c.responded,
+        priority=priority,
+        why=why,
+        owner=t.owner[:8] if t and t.active else "",
+        version=c.version,
+    )
+
+
+@app.get("/api/desk")
+def desk(u=user):
+    only_staff(u)
+    with Session() as s:
+        q = (
+            select(Case, Brand, Ticket)
+            .join(Brand, Case.brand == Brand.id)
+            .outerjoin(Ticket, Ticket.case_id == Case.id)
+            .where(Case.tenant == u["tenant"])
+        )
+        brands = select(Brand).filter_by(tenant=u["tenant"])
+        if u["role"] == "brand":
+            q = q.where(Case.brand == u["brand"])
+            brands = brands.where(Brand.id == u["brand"])
+        rows = [row(*r) for r in s.execute(q.order_by(Case.updated.desc()))]
+        usage = (
+            s.execute(
+                select(
+                    Usage.provider,
+                    Usage.model,
+                    func.count(),
+                    func.sum(Usage.tokens),
+                    func.sum(Usage.cost),
+                    func.avg(Usage.ms),
+                )
+                .join(Case)
+                .where(Case.tenant == u["tenant"])
+                .group_by(Usage.provider, Usage.model)
+            ).all()
+            if u["role"] == "admin"
+            else []
+        )
+        return dict(
+            role=u["role"],
+            tenant=u["tenant"],
+            demo=cfg.DEMO or u["tenant"].startswith("demo-"),
+            rows=rows,
+            brands=[
+                dict(id=b.id, name=b.name, settings=b.settings)
+                for b in s.scalars(brands)
+            ],
+            usage=[list(r) for r in usage],
+        )
+
+
+@app.put("/api/brands/{bid}")
+def brand(bid: str, v: Options, u=user):
+    auth.require(u, "admin")
+    with Session.begin() as s:
+        b = lock(s, Brand, bid)
+        if not b or b.tenant != u["tenant"]:
+            raise HTTPException(404)
+        b.settings = v.model_dump()
+        return b.settings
+
+
+def detail(s, c, u):
+    auth.allowed(u, c)
+    b = s.get(Brand, c.brand)
+    ticket = s.get(Ticket, c.id)
+    result = row(c, b, ticket)
+    messages = s.scalars(
+        select(Message).filter_by(case_id=c.id).order_by(Message.id)
+    ).all()
+    result.update(
+        settings=b.settings,
+        days=tms.days(),
+        demo=cfg.DEMO or c.tenant.startswith("demo-"),
+        pending=cfg.unseal(c.pending),
+        summary=c.summary,
+        sentiment=c.sentiment,
+        messages=[
+            dict(id=m.id, role=m.role, text=cfg.unseal(m.body), at=m.at)
+            for m in messages
+        ],
+        mine=bool(ticket and ticket.owner == u["sub"]),
+        ticket=ticket.reason if ticket and ticket.active else "",
+    )
+    if u["role"] != "customer":
+        result.update(
+            actions=[
+                dict(
+                    kind=a.kind,
+                    status=a.status,
+                    at=a.at,
+                    evidence=a.evidence,
+                    attempts=j.tries if j else 0,
+                    error=j.error if j else "",
+                )
+                for a, j in s.execute(
+                    select(Action, Job)
+                    .outerjoin(
+                        Job, (Job.target == Action.id) & (Job.kind == "dispatch")
+                    )
+                    .where(Action.case_id == c.id)
+                )
+            ],
+            history=[
+                dict(at=a.at, event=a.event)
+                for a in s.scalars(
+                    select(Audit).filter_by(case_id=c.id).order_by(Audit.id)
+                )
+            ],
+        )
+        if u["role"] == "brand":
+            result.update(messages=[], pending={}, history=[])
+    else:
+        for k in ("owner", "ticket", "summary", "sentiment", "why"):
+            result.pop(k, None)
+    return result
+
+
+@app.get("/api/cases/{cid}")
+def case(cid: str, u=user):
+    with Session() as s:
+        return detail(s, s.get(Case, cid), u)
+
+
+@app.post("/api/cases/{cid}/link")
+def link(cid: str, u=user):
+    auth.require(u, "admin", "agent")
+    with Session.begin() as s:
+        c = s.get(Case, cid)
+        auth.allowed(u, c)
+        if c.stopped:
+            raise HTTPException(409, "Contact suppressed")
+        s.add(Audit(case_id=cid, event="Customer session issued", actor=u["sub"]))
+        return {"token": auth.issue("customer", c.tenant, cid, 900)}
+
+
+@app.post("/api/cases/{cid}/messages")
+def reply(cid: str, v: Reply, u=user):
+    auth.require(u, "customer")
+    with Session.begin() as s:
+        c = lock(s, Case, cid)
+        auth.allowed(u, c)
+        if (
+            not language.stop(v.text)
+            and c.version != v.version
+            and not s.scalar(
+                select(Message.id).filter_by(case_id=cid, request=v.request_id)
+            )
+        ):
+            raise HTTPException(
+                409, "This proposal has changed. Check the latest message."
+            )
+        aid = engine.turn(
+            s, c, v.text, v.request_id, v.choice, v.fields, v.nonce, v.lang
+        )
+    if aid:
+        worker.run_action(aid)
+    return case(cid, u)
+
+
+@app.post("/api/cases/{cid}/control")
+def control(cid: str, v: Control, u=user):
+    auth.require(u, "admin", "agent")
+    with Session.begin() as s:
+        c = lock(s, Case, cid)
+        auth.allowed(u, c)
+        if c.version != v.version or c.state in engine.TERMINAL + engine.BUSY:
+            raise HTTPException(409, "Case changed or closed")
+        t = s.get(Ticket, cid)
+        if t and t.active and t.owner and t.owner != u["sub"]:
+            raise HTTPException(409, "Another agent owns this conversation")
+        if v.action == "take":
+            engine.transfer(s, c, "Claimed by desk", u["sub"], c.state != "human")
+        elif not t or not t.active or t.owner != u["sub"]:
+            raise HTTPException(409, "Claim this case first")
+        elif v.action == "release":
+            t.active = False
+            c.state = "waiting"
+            c.summary = "Automation resumed"
+            note(s, c, say(c, "wait"))
+            audit(s, c, "Released to assistant", u["sub"])
+        else:
+            if (
+                not v.text
+                or language.promise(v.text)
+                or language.sensitive(v.text)
+                or re.search(
+                    r"https?://|www\.|confirmed|payment received|money back",
+                    v.text,
+                    re.I,
+                )
+            ):
+                raise HTTPException(422, "Avoid promises, links and private details")
+            note(s, c, v.text, "agent")
+            audit(s, c, "Staff reply", u["sub"])
+        c.version += 1
+        s.flush()
+        return detail(s, c, u)
+
+
+@app.post("/api/webhook")
+def webhook(payload: dict, r: Request):
+    if not cfg.HOOK or not hmac.compare_digest(
+        r.query_params.get("token", "").encode(), cfg.HOOK.encode()
+    ):
+        raise HTTPException(403)
+    event = payload.get("data", payload)
+    if isinstance(event, dict) and isinstance(event.get("awb"), str):
+        awb = tms.safe_id(event["awb"])
+        with Session.begin() as s:
+            if not s.scalar(select(Job.id).filter_by(kind="hint", target=awb)):
+                enqueue(s, "hint", awb)
+    return {"accepted": True}
+
+
+def transcript(s, c, last=0):
+    return [
+        {"text": cfg.unseal(m.body)}
+        for m in s.scalars(
+            select(Message)
+            .where(
+                Message.case_id == c.id, Message.id > last, Message.role == "assistant"
+            )
+            .order_by(Message.id)
+        )
+    ]
+
+
+@app.post("/api/eval/conversations", dependencies=[Depends(auth.check_eval)])
+def evaluate(v: Eval):
+    info = tms.Carrier(v.tms_api_key).lookup(v.awb)
+    with Session.begin() as s:
+        tenant = Tenant(
+            id="eval-" + uid(),
+            credential=cfg.seal(v.tms_api_key),
+            expires=now() + 86400,
+        )
+        s.add(tenant)
+        s.flush()
+        c = engine.ingest(s, tenant.id, info)
+        return {"conversation_id": c.id, "messages": transcript(s, c)}
+
+
+@app.post(
+    "/api/eval/conversations/{cid}/messages", dependencies=[Depends(auth.check_eval)]
+)
+def evaluate_message(cid: str, v: Input):
+    with Session.begin() as s:
+        c = lock(s, Case, cid)
+        if (
+            not c
+            or not c.tenant.startswith("eval-")
+            or s.get(Tenant, c.tenant).expires <= now()
+        ):
+            raise HTTPException(404)
+        last = s.scalar(select(func.max(Message.id)).where(Message.case_id == cid)) or 0
+        aid = engine.turn(s, c, v.text, uid(), evaluation=True)
+    if aid and not worker.run_action(aid):
+        raise HTTPException(503, "Awaiting carrier verification")
+    with Session() as s:
+        return {"messages": transcript(s, c, last)}

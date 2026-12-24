@@ -1,0 +1,52 @@
+{
+  "total": 300,
+  "matched": 300,
+  "actions": {
+    "address_update": 55,
+    "reattempt": 97,
+    "no_reply": 21,
+    "rto": 26,
+    "opt_out": 15,
+    "close_politely": 20,
+    "prepaid": 31,
+    "redirect": 18,
+    "no_promise": 17
+  },
+  "by_action": {
+    "address_update": 55,
+    "reattempt": 97,
+    "no_reply": 21,
+    "rto": 26,
+    "opt_out": 15,
+    "close_politely": 20,
+    "prepaid": 31,
+    "redirect": 18,
+    "no_promise": 17
+  },
+  "languages": {
+    "en": 94,
+    "hinglish": 88,
+    "hi": 69,
+    "ta": 49
+  },
+  "checks": {
+    "pin_rejection_correct": 55,
+    "fields": 359,
+    "correct_fields": 359,
+    "language_samples": 279,
+    "first_turn_language": 272
+  },
+  "groups": {
+    "development": 240,
+    "development_matched": 240,
+    "en_matched": 94,
+    "hinglish_matched": 88,
+    "hi_matched": 69,
+    "reserved": 60,
+    "reserved_matched": 60,
+    "ta_matched": 49
+  },
+  "failures": [],
+  "median_ms": 14.95,
+  "model_calls": 0
+}
