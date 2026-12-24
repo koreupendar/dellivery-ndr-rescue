@@ -170,7 +170,18 @@ def turn(
     if nlp.stop(text):
         return stop_case(s, c)
     if c.state in TERMINAL:
-        return
+        if (
+            c.outcome == "address"
+            and (
+                choice == "reattempt"
+                or (not choice and nlp.intent(text) == "reattempt")
+            )
+            and "reattempt" in allowed
+        ):
+            c.state = "waiting"
+            c.resolved = 0
+        else:
+            return
     if choice == "language":
         if lang in langs and c.state not in BUSY + ("human",):
             c.lang = lang
@@ -212,7 +223,11 @@ def turn(
     if kind == "unclear":
         from .ai import advise
 
-        kind = advise(s, c, t)
+        kind = (
+            advise(s, c, t)
+            if not c.tenant.startswith("demo-") or cfg.MODE == "test"
+            else "unclear"
+        )
     if kind == "not_ordered":
         kind = "rto"
         fields = {"reason": "Not ordered"}

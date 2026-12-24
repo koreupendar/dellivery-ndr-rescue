@@ -126,6 +126,10 @@ def process(jid, kind, target, attempt):
     repeat = None
     if kind == "dispatch":
         dispatch(target)
+    if kind == "register":
+        tms.Carrier(cfg.KEY).register(
+            cfg.CALLBACK + "/api/webhook?token=" + cfg.hint_token()
+        )
     if kind in {"poll", "hint"}:
         with Session() as s:
             page = s.get(Meta, "page").value if kind == "poll" else 1
@@ -209,14 +213,17 @@ def run_one(action=None):
 
 
 def run_action(aid):
-    for _ in range(3):
+    deadline = time.monotonic() + 25
+    while time.monotonic() < deadline:
         run_one(aid)
         with Session() as s:
             if s.get(Action, aid).status == "verified":
                 return True
             j = s.scalar(select(Job).filter_by(kind="dispatch", target=aid))
             delay = j.due - now()
-            if j.state != "queued" or delay > 7:
+            if j.state == "running":
+                delay = 0.4
+            elif j.state != "queued" or delay > 7:
                 break
         time.sleep(max(0, delay) + 0.1)
     return False

@@ -52,6 +52,11 @@ def initialize():
             select(Job.id).filter_by(kind="poll")
         ):
             enqueue(s, "poll", cfg.TENANT)
+        if cfg.MODE == "sandbox" and cfg.CALLBACK.startswith("https://") and cfg.HOOK:
+            if not s.scalar(
+                select(Job.id).filter_by(kind="register", target=cfg.TENANT)
+            ):
+                enqueue(s, "register", cfg.TENANT)
 
 
 @asynccontextmanager
@@ -504,7 +509,7 @@ def control(cid: str, v: Control, u=user):
 @app.post("/api/webhook")
 def webhook(payload: dict, r: Request):
     if not cfg.HOOK or not hmac.compare_digest(
-        r.query_params.get("token", "").encode(), cfg.HOOK.encode()
+        r.query_params.get("token", "").encode(), cfg.hint_token().encode()
     ):
         raise HTTPException(403)
     event = payload.get("data", payload)

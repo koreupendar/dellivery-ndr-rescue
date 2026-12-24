@@ -84,6 +84,38 @@ const labels: Record<string, string[]> = {
   landmark: ["Landmark", "लैंडमार्क", "Landmark", "அடையாளம்"],
   city: ["City", "शहर", "Shehar", "நகரம்"],
   pincode: ["Pincode", "पिनकोड", "Pincode", "அஞ்சல் குறியீடு"],
+  "No longer needed": [
+    "No longer needed",
+    "अब ज़रूरत नहीं",
+    "Ab nahi chahiye",
+    "இனி தேவையில்லை",
+  ],
+  "Not ordered": [
+    "Not ordered",
+    "ऑर्डर नहीं किया",
+    "Order nahi kiya",
+    "ஆர்டர் செய்யவில்லை",
+  ],
+  "Delivery delay": [
+    "Delivery delay",
+    "डिलीवरी में देरी",
+    "Delivery late hai",
+    "டெலிவரி தாமதம்",
+  ],
+  "Payment issue": [
+    "Payment issue",
+    "भुगतान समस्या",
+    "Payment problem",
+    "கட்டண சிக்கல்",
+  ],
+  Other: ["Other", "अन्य", "Aur wajah", "மற்றவை"],
+  "Prefer not to say": [
+    "Prefer not to say",
+    "बताना नहीं चाहते",
+    "Nahi batana",
+    "கூற விருப்பமில்லை",
+  ],
+  Back: ["Back", "वापस", "Wapas", "பின்"],
   save: [
     "Check address",
     "पता जाँचें",
@@ -252,6 +284,24 @@ export function Chat({
           <div className="closure">
             <ShieldCheck size={18} />
             {states[c.state]}
+            {c.outcome === "address" && allowed.includes("reattempt") && (
+              <button
+                className="btn"
+                disabled={busy}
+                onClick={() => send(l("reattempt"), "reattempt")}
+              >
+                {l("reattempt")}
+              </button>
+            )}
+            {c.state !== "opted_out" && (
+              <button
+                className="plain"
+                disabled={busy}
+                onClick={() => send("STOP")}
+              >
+                Opt out
+              </button>
+            )}
           </div>
         ) : (
           <>
@@ -278,10 +328,10 @@ export function Chat({
                         send(l("rto") + " · " + r, "rto", { reason: r })
                       }
                     >
-                      {r}
+                      {l(r)}
                     </button>
                   ))}
-                  <button onClick={() => refuse(false)}>Back</button>
+                  <button onClick={() => refuse(false)}>{l("Back")}</button>
                 </>
               ) : c.state === "confirmation" ? (
                 <>

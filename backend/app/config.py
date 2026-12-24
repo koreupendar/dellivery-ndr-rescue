@@ -26,6 +26,15 @@ SUPA = get("SUPABASE_URL").rstrip("/")
 TENANT = get("TENANT_ID", "pilot")
 EVAL = get("ENABLE_EVAL_HOOKS", "false") == "true"
 HOOK = get("WEBHOOK_SECRET")
+CALLBACK = get("PUBLIC_API_URL").rstrip("/")
+
+
+def hint_token():
+    import hmac
+
+    return hmac.digest(HOOK.encode(), b"ndr.created", "sha256").hex()
+
+
 if MODE not in {"demo", "test", "sandbox", "production"}:
     raise RuntimeError("Invalid APP_MODE")
 if MODE in {"production", "sandbox"}:
