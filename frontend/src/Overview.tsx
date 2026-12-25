@@ -428,7 +428,50 @@ export function Analytics({
                 </button>
               </p>
             ))}
-            <span role="status">{result}</span>
+            {desk.demo && (
+              <>
+                <h3>Try the delivery classifier</h3>
+                <p>
+                  Send “Please bring parcel again” as a fixed example. No
+                  shipment or customer details are shared. Two previews are
+                  available each day across the demo.
+                </p>
+                <button
+                  className="btn"
+                  disabled={result === "Checking example…"}
+                  onClick={async () => {
+                    report("Checking example…");
+                    try {
+                      const v = await api<{
+                        available: boolean;
+                        model: string;
+                        intent: string;
+                        sentiment: string;
+                        ms: number;
+                        tokens: number;
+                      }>("/api/demo/inference", token, {});
+                      report(
+                        v.available
+                          ? [
+                              v.model,
+                              v.intent,
+                              v.sentiment,
+                              v.ms + " ms",
+                              v.tokens + " tokens",
+                            ].join(" · ")
+                          : "Live preview unavailable or daily limit reached. The demo still works with local rules.",
+                      );
+                      reload();
+                    } catch (e) {
+                      report((e as Error).message);
+                    }
+                  }}
+                >
+                  Run example
+                </button>
+              </>
+            )}
+            <p role="status">{result}</p>
             <h3>AI usage · Retained cases</h3>
             {desk.usage.length ? (
               desk.usage.map(([p, m, c, t, amt, ms, failures]) => (

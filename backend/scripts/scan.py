@@ -15,7 +15,7 @@ for path in [Path(".env"), Path(".local/dbpw"), *Path(".local").glob("*-access.t
             value = line.split(b"=", 1)[-1].strip()
             if len(value) > 15:
                 private.append(value)
-patterns = rb"(?:-----BEGIN (?:RSA |EC )?PRIVATE KEY-----|gsk_[A-Za-z0-9]{30,}|gh[pousr]_[a-zA-Z0-9]{30,}|sk-[A-Za-z0-9_-]{35,}|AIza[0-9A-Za-z_-]{35}|postgres(?:ql)?(?:\+psycopg)?://[^:/\s]+:[^@\s]+@)"
+patterns = rb"(?:-----BEGIN (?:RSA |EC )?PRIVATE KEY-----|gsk_[A-Za-z0-9]{30,}|gh[pousr]_[a-zA-Z0-9]{30,}|sk-[A-Za-z0-9_-]{35,}|AQ\.[A-Za-z0-9_-]{40,}|AIza[0-9A-Za-z_-]{35}|postgres(?:ql)?(?:\+psycopg)?://[^:/\s]+:[^@\s]+@)"
 files = {}
 for line in git("rev-list", "--objects", "--all").splitlines():
     if b" " in line:

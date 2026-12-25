@@ -29,3 +29,11 @@ SELECT count(*), count(DISTINCT event) FROM cases WHERE tenant = 'pilot';
 ```
 
 Check trial balance regularly. If capacity is insufficient, arrange approved hosting before exhaustion. No automatic payment, artificial traffic or automatic competition submission is configured.
+
+## Recovery drills and rollback
+
+Use Analytics to inspect failed background jobs. Confirm the cause is resolved before retrying a reminder, handoff or callback registration. Repeated failures need a carrier or service check. A dispatch with uncertain evidence remains a manual investigation.
+
+For an AI incident set LLM_DAILY_CALLS to zero, redeploy and check the worker and customer flow. For a release incident, select the previous verified Railway commit and matching Vercel deployment. Check schema compatibility first. These desk and inference changes do not add tables. Keep the same application encryption secret during rollback. Verify health, signed access and an isolated demonstration before resuming.
+
+Run python -m scripts.loadcheck from backend for the local eight-client desk read drill. Run pytest tests/test_release.py for the isolated SQLite backup and restore exercise. A hosted restore still needs a separate approved PostgreSQL target. Restore to an isolated database with polling, callbacks and dispatch disabled, then check foreign keys, row counts, decryptability and tenant isolation. Never point the production worker at a restored copy during a drill.

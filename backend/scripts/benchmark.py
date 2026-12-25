@@ -57,23 +57,43 @@ def cases():
             yield lang, label.rstrip("2"), ai.payload(lang, "waiting", terms)
 
 
-def run(provider, model):
+def request(provider, model, content):
+    for attempt in range(3):
+        try:
+            return ai.call(provider, model, content)
+        except Exception as exc:
+            status = getattr(exc, "status_code", getattr(exc, "code", None))
+            if (
+                status not in (500, 502, 503, 504)
+                and type(exc).__name__ != "ReadTimeout"
+            ) or attempt == 2:
+                raise
+            print("Transient provider error", status, flush=True)
+            time.sleep(20 * (attempt + 1))
+
+
+def run(provider, model, skip=0):
     if not config.get(provider.upper() + "_API_KEY"):
         raise SystemExit("Missing provider key")
     correct = Counter()
     latency = []
     valid = tokens = 0
     for i, (lang, label, content) in enumerate(cases()):
-        if i:
+        if i < skip:
+            continue
+        if i > skip:
             time.sleep(15 if provider == "gemini" else 8)
         start = time.monotonic()
         try:
-            raw, n = ai.call(provider, model, content)
+            raw, n = request(provider, model, content)
             tokens += n
         except Exception as e:
+            print("Partial results", valid, dict(correct), tokens, flush=True)
             raise SystemExit(
-                f"Stopped at request {i + 1}: {type(e).__name__}, HTTP {getattr(e, 'status_code', None)}"
+                f"Stopped at request {i + 1}: {type(e).__name__}, HTTP {getattr(e, 'status_code', getattr(e, 'code', None))}"
             ) from None
+        if i % 4 == 0:
+            print("Requests completed", i + 1, flush=True)
         latency.append(round(1000 * (time.monotonic() - start)))
         try:
             v = ai.Proposal.model_validate_json(raw)
@@ -82,6 +102,14 @@ def run(provider, model):
         valid += 1
         correct[lang] += int(
             v.intent == label and v.language == lang and v.confidence >= 0.85
+        )
+    if skip:
+        return dict(
+            skip=skip,
+            valid=valid,
+            correct=dict(correct),
+            tokens=tokens,
+            latency_ms=latency,
         )
     return {
         "requests": len(latency),
@@ -104,5 +132,6 @@ if __name__ == "__main__":
     parser.add_argument("--provider", choices=["groq", "gemini"], default="gemini")
     parser.add_argument("--model", default="gemini-3.1-flash-lite")
     parser.add_argument("--free-plan-confirmed", action="store_true", required=True)
+    parser.add_argument("--skip", type=int, default=0, choices=range(40))
     args = parser.parse_args()
-    print(json.dumps(run(args.provider, args.model)))
+    print(json.dumps(run(args.provider, args.model, args.skip)))

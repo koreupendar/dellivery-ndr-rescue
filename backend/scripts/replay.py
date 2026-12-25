@@ -1,19 +1,20 @@
-"""Offline, deterministic regression. Gold labels enter only the scoring step."""
+"""Offline replay. The optional routing audit replaces all inference with a failing stub."""
 
 import os, tempfile, pathlib, json, time, sys, statistics
 from collections import Counter
 from datetime import date
 from unittest.mock import patch
 
+hybrid = "--audit-routing" in sys.argv
 tmp = tempfile.TemporaryDirectory()
 os.environ.update(
     APP_MODE="test",
     DATABASE_URL="sqlite:///" + (pathlib.Path(tmp.name) / "replay.db").as_posix(),
-    LLM_APPROVED="",
+    LLM_APPROVED="gemini" if hybrid else "",
 )
 from app import tms, config as cfg, engine, worker, language
 from app.main import initialize
-from app.db import Session, Message, Job, Action, uid, now, engine as sql
+from app.db import Usage, Session, Message, Job, Action, uid, now, engine as sql
 from sqlalchemy import select
 
 
@@ -120,6 +121,8 @@ def evaluate(items):
             if not correct or any(v != gold[k] for k, v in values.items()):
                 bugs.append({"index": i + 1, "expected": key, "actual": predicted})
         times.append((time.monotonic() - start) * 1000)
+    with Session() as s:
+        calls = list(s.scalars(select(Usage)))
     return dict(
         total=len(items),
         matched=sum(match.values()),
@@ -130,17 +133,39 @@ def evaluate(items):
         groups=counts,
         failures=bugs,
         median_ms=round(statistics.median(times), 2),
-        model_calls=0,
+        model_calls=len(calls),
+        model_success=sum(x.success for x in calls),
+        model_tokens=sum(x.tokens for x in calls),
     )
 
 
 if __name__ == "__main__":
+    if hybrid and (
+        not cfg.get("GEMINI_API_KEY")
+        or not cfg.get("GEMINI_MODEL")
+        or not cfg.get("LLM_PROFILES")
+        or cfg.get("LLM_DAILY_USD", "0") != "0"
+        or int(cfg.get("LLM_DAILY_CALLS", "0")) <= 0
+    ):
+        raise SystemExit(
+            "Hybrid replay requires a configured, measured free Gemini profile"
+        )
     data = [
         json.loads(row)
         for row in pathlib.Path(sys.argv[1]).read_text(encoding="utf-8").splitlines()
     ]
     with patch.object(tms, "today", return_value=date(2026, 12, 21)):
-        result = evaluate(data)
+        if hybrid:
+            with patch(
+                "app.ai.call", side_effect=RuntimeError("Offline routing audit")
+            ) as blocked:
+                result = evaluate(data)
+                result["intercepted_attempts"] = blocked.call_count
+                result["network_model_calls"] = 0
+        else:
+            result = evaluate(data)
     sql.dispose()
-    pathlib.Path("../docs/replay.json").write_text(json.dumps(result, indent=2) + "\n")
+    pathlib.Path(
+        "../docs/routing-audit.json" if hybrid else "../docs/replay.json"
+    ).write_text(json.dumps(result, indent=2) + "\n")
     print(str(result)[:1200])

@@ -165,3 +165,114 @@ def test_revocation_cleanup(client):
         worker.cleanup(s)
         s.flush()
         assert s.get(Meta, "logout:expired") is None
+
+
+def test_demo_preview_isolated(chat, client, monkeypatch):
+    for k, v in dict(
+        LLM_APPROVED="gemini",
+        GEMINI_MODEL="test",
+        GEMINI_API_KEY=uid(),
+        LLM_DAILY_CALLS="5",
+        LLM_PROFILES=json.dumps(
+            {
+                "gemini": {
+                    "quality": {"en": 1},
+                    "model": "test",
+                    "max_call_usd": 0,
+                    "valid": 1,
+                }
+            }
+        ),
+    ).items():
+        monkeypatch.setenv(k, v)
+    url = "/api/demo/inference"
+    assert client.post(url, headers=chat[2]).status_code == 403
+    before = client.get("/api/desk", headers=chat[0]).json()["rows"]
+    with patch.object(
+        ai,
+        "call",
+        return_value=(
+            json.dumps(
+                dict(
+                    intent="reattempt",
+                    confidence=0.99,
+                    sentiment="Neutral",
+                    language="en",
+                )
+            ),
+            20,
+        ),
+    ) as call:
+        for i in range(3):
+            assert client.post(
+                url, headers=chat[0], json={"text": "NEVER_SEND"}
+            ).json()["available"] == (i < 2)
+        assert call.call_count == 2 and "NEVER_SEND" not in str(call.call_args)
+    assert before == client.get("/api/desk", headers=chat[0]).json()["rows"]
+
+
+def test_throttle_and_body_size(client):
+    for _ in range(8):
+        assert client.post("/api/session", json={"code": "wrong"}).status_code == 401
+    assert client.post("/api/session", json={"code": "wrong"}).status_code == 429
+    assert client.post("/api/session", json={"code": "x" * 18000}).status_code == 413
+
+
+def test_two_staff_takeover_conflict(chat, client):
+    headers, path, _, _ = chat
+    tenant = client.get("/api/desk", headers=headers).json()["tenant"]
+    second = {"Authorization": "Bearer " + auth.issue("agent", tenant)}
+    version = client.get(path, headers=headers).json()["version"]
+    payload = {"action": "take", "version": version}
+    ok = client.post(path + "/control", headers=headers, json=payload)
+    assert ok.is_success
+    assert (
+        client.post(path + "/control", headers=second, json=payload).status_code == 409
+    )
+    payload["version"] = ok.json()["version"]
+    assert (
+        client.post(path + "/control", headers=second, json=payload).status_code == 409
+    )
+
+
+def test_expired_lease_single_claim(chat):
+    with Session.begin() as s:
+        job = Job(
+            kind="handoff",
+            target=uid(),
+            state="running",
+            due=now() - 100,
+            lease=now() - 1,
+            tries=1,
+        )
+        s.add(job)
+    assert worker.claim() == (job.id, "handoff", job.target, 2)
+    assert worker.claim() is None
+
+
+def test_circuit_breaker(chat, monkeypatch):
+    for k, v in dict(
+        LLM_APPROVED="gemini",
+        GEMINI_MODEL="test",
+        GEMINI_API_KEY=uid(),
+        LLM_DAILY_CALLS="10",
+        LLM_PROFILES=json.dumps(
+            {
+                "gemini": {
+                    "quality": {"en": 1},
+                    "model": "test",
+                    "max_call_usd": 0,
+                    "valid": 1,
+                }
+            }
+        ),
+    ).items():
+        monkeypatch.setenv(k, v)
+    with (
+        patch.object(ai, "call", side_effect=TimeoutError) as call,
+        Session.begin() as s,
+    ):
+        c = s.get(Case, chat[1].split("/")[-1])
+        for _ in range(6):
+            assert ai.advise(s, c, "please bring parcel") == "unclear"
+        assert call.call_count == 3

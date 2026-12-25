@@ -282,6 +282,38 @@ def start():
     return {"token": auth.issue("admin", tenant, ttl=7100)}
 
 
+@app.post("/api/demo/inference")
+def preview_inference(u=user):
+    """One fixed synthetic prompt. No user-supplied prompt or case mutation."""
+    from types import SimpleNamespace
+    from .ai import advise
+
+    auth.require(u, "admin")
+    if not u["tenant"].startswith("demo-") or cfg.MODE == "production":
+        raise HTTPException(403, "Demo only")
+    with Session.begin() as s:
+        cid = s.scalar(
+            select(Case.id).where(Case.tenant == u["tenant"]).order_by(Case.id)
+        )
+        if not cid:
+            raise HTTPException(404)
+        preview = SimpleNamespace(
+            id=cid, state="waiting", lang="en", preview=True, sentiment="Neutral"
+        )
+        intent = advise(s, preview, "please bring parcel again")
+        usage = getattr(preview, "inference", None)
+        if not usage or not usage.success:
+            return {"available": False}
+        return dict(
+            available=True,
+            model=usage.model,
+            intent=intent,
+            sentiment=preview.sentiment,
+            ms=usage.ms,
+            tokens=usage.tokens,
+        )
+
+
 @app.post("/api/logout")
 def logout(u=user):
     with Session.begin() as s:

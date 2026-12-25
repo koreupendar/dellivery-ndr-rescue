@@ -39,3 +39,11 @@ Content-Type: application/json
 The reply object contains a messages array with text entries. Send an affirmative follow-up only after reviewing the proposed date and slot. The evaluator uses the same engine, current locked proposal and carrier executor. STOP returns an empty messages array. A pending verification can return 503. Check the carrier timeline before resubmitting. Invalid credentials, missing cases, stale versions, validation failures and throttling produce 401, 404, 409, 422 and 429 respectively.
 
 Carrier endpoint definitions are from the [TMS root](https://d2fx6o52qv8n2b.cloudfront.net/). No payment settlement endpoint is documented. No payment URL is invented or exposed.
+
+## Desk extensions
+
+* GET /api/desk?offset=0&limit=100 accepts 1–500 rows and returns next_offset or null. The default unpaged response supports dashboard-wide totals. Pages use update time then case ID. Reload if records change mid-page.
+* POST /api/logout marks the current signed session revoked. The frontend also signs out of Supabase.
+* POST /api/jobs/{jid}/retry requeues a dead reminder, handoff or registration for its own admin. There is no manual dispatch retry.
+* POST /api/demo/inference uses only a fixed synthetic English example for a disposable demo administrator. The body is ignored. At most two previews can run per rolling day across the deployment. A disabled model or exhausted limit returns available=false.
+* Brand settings accept a 40 × 40 PNG data URL in image. The editor rasterizes a PNG or JPEG locally. Empty image restores the monogram.

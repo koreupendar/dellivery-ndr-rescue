@@ -2,6 +2,12 @@
 
 LANG = ("en", "hi", "hinglish", "ta")
 TEXT = {
+    "empathy": (
+        "I’m sorry this has been frustrating.",
+        "परेशानी के लिए खेद है।",
+        "Pareshani ke liye sorry.",
+        "சிரமத்திற்கு வருந்துகிறேன்.",
+    ),
     "wait": (
         "How can I help with your delivery?",
         "डिलीवरी में कैसे मदद करूँ?",

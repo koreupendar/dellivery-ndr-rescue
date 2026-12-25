@@ -51,7 +51,7 @@ def call(provider, model, content):
 
         with genai.Client(
             api_key=key,
-            http_options={"timeout": 5500, "retry_options": {"attempts": 1}},
+            http_options={"timeout": 12000, "retry_options": {"attempts": 1}},
         ) as client:
             r = client.models.generate_content(
                 model=model,
@@ -159,14 +159,23 @@ def route(s, c, t):
         )
     if not pool:
         return "unclear"
-    lock(s, Meta, "budget")
+    budget_row = lock(s, Meta, "budget")
+    # Retain aggregate reservations after disposable workspaces and their usage expire.
+    history = [entry for entry in (budget_row.value or []) if entry[0] >= now() - 86400]
+    preview = getattr(c, "preview", False)
+    if preview and sum(x[2] for x in history) >= 2:
+        return "unclear"
     for price, _, _, _, provider in sorted(pool)[:2]:
         used, spent = s.execute(
             select(func.count(Usage.id), func.sum(Usage.cost)).where(
                 Usage.at >= now() - 86400
             )
         ).one()
-        if used >= count or (spent or 0) + price > budget:
+        used = max(used, len(history))
+        if (
+            used >= count
+            or max(spent or 0, sum(x[1] for x in history)) + price > budget
+        ):
             break
         if provider in {"groq", "gemini"}:
             rate = s.scalar(
@@ -179,6 +188,9 @@ def route(s, c, t):
         model = cfg.get(provider.upper() + "_MODEL")
         row = Usage(case_id=c.id, provider=provider, model=model, cost=price)
         s.add(row)
+        history.append([now(), price, preview])
+        budget_row.value = list(history)
+        c.inference = row
         start = time.monotonic()
         try:
             raw, row.tokens = call(
@@ -191,6 +203,7 @@ def route(s, c, t):
             if proposal.language != c.lang or proposal.confidence < 0.85:
                 return "unclear"
             c.sentiment = proposal.sentiment
+            c.advice = proposal
             return proposal.intent
         except Exception:
             row.success = False

@@ -222,6 +222,7 @@ def turn(
         c.sentiment = "Frustrated"
     if kind == "unclear" and c.state in ("date", "slot", "address"):
         kind = p.get("kind", "unclear")
+    c.advice = None
     if kind == "unclear":
         from .ai import advise
 
@@ -235,10 +236,23 @@ def turn(
         fields = {"reason": "Not ordered"}
     c.summary = "Customer intent · " + kind
 
+    if c.advice:
+        audit(
+            s,
+            c,
+            f"AI suggestion · {kind} · {c.sentiment} · {round(c.advice.confidence * 100)}% model confidence",
+        )
+        c.summary = "AI suggestion · " + kind
+
     def answer(key, state="waiting", draft=None):
         c.state = state
         c.pending = cfg.seal(draft) if draft else ""
-        note(s, c, say(c, key))
+        intro = (
+            say(c, "empathy") + " "
+            if c.advice and c.advice.sentiment == "Frustrated"
+            else ""
+        )
+        note(s, c, intro + say(c, key))
 
     def unclear(key="redirect"):
         c.unclear += 1
