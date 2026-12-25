@@ -12,6 +12,13 @@ private = []
 for path in [Path(".env"), Path(".local/dbpw"), *Path(".local").glob("*-access.txt")]:
     if path.exists():
         for line in path.read_bytes().splitlines():
+            if path.name == ".env" and line.partition(b"=")[0] in {
+                b"GEMINI_MODEL",
+                b"GROQ_MODEL",
+                b"OPENAI_MODEL",
+                b"LLM_PROFILES",
+            }:
+                continue
             value = line.split(b"=", 1)[-1].strip()
             if len(value) > 15:
                 private.append(value)
