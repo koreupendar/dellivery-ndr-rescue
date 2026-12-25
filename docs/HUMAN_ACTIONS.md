@@ -8,9 +8,9 @@ Do not send passwords, API keys or one-time codes in chat. Use private service s
 | A2 | Critical | Public repository and free deployment | Verified | Owner approved release and scoped Railway variables. GitHub, Vercel, Supabase and Railway checks passed. |
 | A3 | High | Approve a provider for live AI assessment | Verified | Free Gemini key configured privately. See LLM_EVALUATION.md. |
 | A4 | Critical | Review and submit | Pending | Owner checks the private contest form, demo, links and code, then submits manually. |
-| A5 | High | Authorize a test staff identity | Verified | Owner-approved private agent. Tested live sign-in, reload, tenant isolation and logout. |
+| A5 | High | Authorize a test staff identity | Verified | Admin, agent and two separate brand logins verified. Private access files are excluded from Git. |
 | A6 | Critical | Maintain judging-period access | Pending | Check Railway trial and available free resources. Do not assume always-on service. See COST_REPORT.md. |
-| A7 | Optional | Hosted error reporting | Disabled | Supply a privacy-reviewed Sentry DSN only if needed. Structured logs and health checks already work. |
+| A7 | Optional | Hosted error reporting | Disabled | Owner selected dashboard warnings and Railway logs. No external reporting. |
 
 ## USER ACTION REQUIRED
 

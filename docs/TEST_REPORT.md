@@ -1,3 +1,9 @@
+# Extended release checks
+
+[Release 9383f32](https://github.com/koreupendar/dellivery-ndr-rescue/actions/runs/51769778813) passed GitHub Actions, including the Docker build. Local checks passed 69 backend tests, six frontend tests, seven local browser scenarios and the 300-case offline replay. All seven hosted demo journeys passed. The live worker and database health flags were true after deployment. A fresh hosted demo produced a Gemini summary and draft without sending a chat message. See [backlog evidence](REMAINING_WORK.md) for role, race, reminder, safety and model details.
+
+The local sustained script ran 180 desk reads over 90 seconds at four concurrent clients. Median latency was 96 ms and p95 was 158 ms. It exercises the in-process ASGI app, temporary database, synthetic carrier and isolated scheduler. No production load was generated.
+
 # Official brief verification
 
 The current local release passed 52 backend tests, six frontend unit checks and seven Chromium journeys. The evaluator test for a lost write response uses a synthetic TMS that applies the slot and raises a 503. Read-back confirms it. A repeated affirmative message produces no second booking. The timeline test separates brand, shipment and tenant while retaining prior attempts. OpenRouter tests use a simulated SDK transport with a dummy credential. No live OpenRouter performance claim is made.

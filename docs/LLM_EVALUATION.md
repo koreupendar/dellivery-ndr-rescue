@@ -56,3 +56,20 @@ python -m scripts.compare --free-plan-confirmed
 The direct runner supports --skip after an interrupted run. The grouped runner scores batches of five in a fixed shuffled order. Keep grouped results separate from production profiles. The live service requires at least 90% measured quality for short requests, 95% beyond ten terms and 99% valid structured responses. Longer and more complex inputs remain underrepresented. Three recent failures pause a provider. The deployment caps calls at four per minute and 20 per rolling day, with at most two fixed previews. Standalone scripts do not share these counters.
 
 Read [Gemini pricing](https://aistudio.google.com/docs/pricing) and [unpaid service terms](https://ai.google.dev/gemini-api/terms) before changing scope. The free tier may use submitted content for product improvement. Keep secrets in the server environment. Never send raw transcripts or addresses.
+
+## Independent four-language follow-up
+
+Before running the two models, we wrote 24 additional synthetic prompts covering six intents across four languages. None of the normalized prompts duplicates a prompt from the earlier 40. The tests were authored by the implementer, so they do not constitute an independent external evaluation. Both candidates received a language hint and the same minimized terms. No pilot conversations were sent to a provider.
+
+| Model | English | Hindi | Hinglish | Tamil | Valid outputs | Tokens | Median | p95 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Gemini 3.1 Flash-Lite | 6/6 | 6/6 | 6/6 | 6/6 | 24/24 | 8,396 | 1,877 ms | 7,749 ms |
+| Gemini 3.5 Flash-Lite | 6/6 | 6/6 | 6/6 | 6/6 | 24/24 | 8,451 | 2,490 ms | 25,241 ms |
+
+Use python -m scripts.holdout --model gemini-3.1-flash-lite --free-plan-confirmed from backend for the synthetic test. Repeat with gemini-3.5-flash-lite. Reported tokens cover returned answers. Latencies include the benchmark's retries after transient errors. Both required retries. The earlier 40-example 3.1 rerun returned 40 matches, 13,873 tokens, a median of 1,859 ms and a p95 of 33,814 ms.
+
+The router prefers 3.1 on the evidence of lower observed latency and uses 3.5 as a fallback. Three recent failures open a model-specific circuit for the rolling 90-second window. Both routes share Google's availability and the same call caps. An isolated test injected two historical failures and a primary timeout, then received a live correct reattempt classification from 3.5 using 349 tokens. The next request was blocked by the shared minute cap. A separate unit test checks the circuit without exhausting the minute budget.
+
+The staff-only suggestion path uses a maximum of three filtered customer turns, case state, reason category and prior action. No raw message, AWB, address or contact field is included. Suggestions contain an English summary, a customer-language draft, an advisory sentiment and constrained day and slot fields. Staff must review and send replies separately. Four synthetic probes produced usable structured outputs and matching slots in all languages. Three extracted the intended day. The Hinglish probe left it unknown. The English prompt included an attempted instruction override that was filtered locally. An OTP example was blocked locally. These small checks do not establish adversarial robustness or full sentiment accuracy.
+
+The pilot corpus stays offline by owner instruction. The 300-case outcome figure describes the state machine. It cannot be attributed to either model. No provider invoice or final delivery cost was available.
