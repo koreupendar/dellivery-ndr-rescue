@@ -1,3 +1,16 @@
+# Verification update · 25 December 2026
+
+* Backend passed 47 tests, frontend passed five unit checks and seven Chromium journeys passed locally and on Vercel. New cases cover the Hindi handoff, PNG logo upload and expired-link cleanup.
+* The live /api/eval flow used five fresh sandbox shipments under a disposable key. An independent TMS read confirmed the evening slot and date, corrected address, PREPAID_PENDING, RTO_CONFIRMED and opt-out. The address change left the shipment at NDR. No payment or delivery completion was inferred.
+* Three concurrent Supabase sessions each received the correct role. Admin and agent saw 2,004 cases and ten brands. The scoped brand saw 202 cases, one brand, no message history and no link-creation permission. All three tokens returned 401 after app logout. Supabase local sign-out returned 204 for each. The two temporary accounts were removed.
+* A SQLite backup restored into a separate database passed integrity and foreign key checks and a message decrypted correctly. No hosted restore was performed.
+* A bounded local Windows drill ran 180 paginated reads across eight clients in 2.81 seconds. The median was 123.5 ms, p95 was 159 ms and the maximum was 203 ms. It used an in-process client and a disposable SQLite database. This does not measure sustained hosted capacity.
+* See [model evaluation](LLM_EVALUATION.md) for the independent synthetic checks, transport failures and local routing audit.
+
+The [deployed code workflow](https://github.com/koreupendar/dellivery-ndr-rescue/actions/runs/51725855479) passed on Linux, including the Docker build. The latest hosted browser pass completed six journeys immediately. One desk assertion timed out after 12 seconds waiting for an agent reply while the request was still pending. A separate retry of that entire journey passed in 8.4 seconds. The earlier seven-test hosted run passed together. Allow for intermittent latency on the free infrastructure.
+
+## Earlier release record
+
 # Verification report · 24 December 2026
 
 Release 44c38e0 · [GitHub Actions record](https://github.com/koreupendar/dellivery-ndr-rescue/actions/runs/51630697614)
@@ -34,7 +47,7 @@ One repeated public run with a 35-second per-test limit timed out loading the ca
 
 No live external inference, sustained load benchmark, real customer contact or verified delivery outcomes were measured. The tests do not establish universal security, financial impact or official judging scores.
 
-## Staff Realtime follow-up ? 25 December 2026
+## Staff Realtime follow-up · 25 December 2026
 
 Five Vitest checks passed including non-staff exclusion, reconnection catch-up, event coalescing and cleanup. Type checking and the Vite build passed. A private agent signed in via Supabase Auth and the live API accepted that session. A subscription without a client-side tenant filter received one pilot signal and zero signals for another test tenant. The deployed browser displayed Realtime connected before and after a reload. A synthetic notification triggered successful refreshes of the desk and open detail within 1.5 seconds in this run. Sign-out returned to the login page. This timing is a single observation, not a service guarantee.
 

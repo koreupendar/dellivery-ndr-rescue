@@ -11,3 +11,7 @@ The live frontend is [Vercel](https://dellivery-ndr-rescue-zeta.vercel.app). The
 7. Check the production domain in a fresh browser, run the demo E2E tests and check TMS write evidence with a disposable evaluation key. Confirm private access, lease recovery and advisor findings after each deployment.
 
 Rollback uses the previously successful Railway commit and Vercel deployment. Check database compatibility before switching. No workflow automatically publishes a failing branch. No scheduled traffic is used to keep a service awake. Monitor trial usage and the database through the judging period.
+
+## Gemini
+
+The private service variables are GEMINI_API_KEY, GEMINI_MODEL, LLM_APPROVED, LLM_DAILY_CALLS, LLM_DAILY_USD and LLM_PROFILES. This sandbox uses gemini-3.1-flash-lite, gemini as the only approved provider, 20 calls and a USD 0 allocation. Use a measured per-language profile matching the configured model. Review [evaluation](LLM_EVALUATION.md) before changes. Do not expose credentials with a VITE prefix. To disable inference, set the call cap to zero and redeploy.

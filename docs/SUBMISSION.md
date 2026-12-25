@@ -4,7 +4,7 @@
 * [Live app](https://dellivery-ndr-rescue-zeta.vercel.app)
 * [Service health](https://rescue-api-production-70f74a50.up.railway.app/health)
 * [API contract and evaluation requests](API_DOCUMENTATION.md)
-* [Automated checks for the deployed release](https://github.com/koreupendar/dellivery-ndr-rescue/actions/runs/51630697614)
+* [Initial automated checks](https://github.com/koreupendar/dellivery-ndr-rescue/actions/runs/51630697614)
 
 The backend base URL is https://rescue-api-production-70f74a50.up.railway.app. Append /api/eval/conversations for creation and /api/eval/conversations/{id}/messages for replies.
 
@@ -14,7 +14,7 @@ Use **Explore demo** without credentials for a simulated workspace. Use **Judge 
 
 Dellivery NDR Rescue helps customers recover missed deliveries in English, Hindi, Hinglish and Tamil.  
 Customers can confirm a new slot, fix their address, request prepaid payment or return an order.  
-The operations desk tracks carrier evidence, retries and staff handoffs. Local rules run by default, with optional model adapters.
+The operations desk tracks carrier evidence, retries and staff handoffs. Local rules handle clear requests and Gemini assists with ambiguity.
 
 ## Owner review
 

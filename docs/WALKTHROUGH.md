@@ -8,7 +8,7 @@
 | 7–9 | Ask for help, claim the case, send an agent message and resume automation. Demonstrate STOP on a disposable example. Show the escalation filter, export and brand settings. |
 | 9–12 | Show the live sandbox through the private judge login. Explain the paging cursor, callback hints, nullable language and quota reservation. Use an authorized disposable test key only for a real booking. |
 | 12–15 | Walk through engine.turn, queue and worker.dispatch. Explain the confirmation nonce, transaction, row lock, stable carrier idempotency header and read-back. |
-| 15–17 | Explain role and tenant boundaries, encrypted fields, sanitized vocabulary, optional providers and why live inference is disabled. |
+| 15–17 | Explain role and tenant boundaries, encrypted fields, sanitized vocabulary, the Gemini suggestion and the safety checks. In the isolated demo open Analytics and run the fixed classifier example if quota remains. |
 | 17–19 | Present replay.json and the live test report separately. Explain the two initial errors and why the reserved split cannot support a generalization claim. |
 | 19–20 | Discuss trial hosting risk, assisted pilot rollout, verified delivery attribution and next steps. |
 

@@ -60,7 +60,7 @@ Only against your own disposable TMS sandbox, set TMS_API_KEY privately and run 
 ## Scope and limitations
 
 * React, Vite, TypeScript and Tailwind power the web experience. FastAPI, SQLAlchemy, Alembic, PostgreSQL and HTTPX manage the carrier workflow.
-* State, templates and local interpretation drive the deployed chat. Optional Gemini, OpenAI and Groq SDK adapters are disabled until credentials, privacy review and measured profiles are available. See [AI disclosure](docs/AI_USAGE_LOG.md) and [evaluation](docs/LLM_EVALUATION.md).
+* State, templates and local interpretation drive the deployed chat. Gemini 3.1 Flash-Lite can suggest an intent and sentiment for ambiguous delivery requests using a restricted vocabulary. Try **Explore demo → Analytics → Run example** for a fixed synthetic check. OpenAI and Groq remain disabled. See [AI disclosure](docs/AI_USAGE_LOG.md) and [evaluation](docs/LLM_EVALUATION.md).
 * The chat models a customer channel in the browser. It does not send WhatsApp messages or calls. A payment-link request stays pending. Returned parcels are resolved separately from recoveries. No final delivery or savings are inferred.
 * The client and server run on free or trial resources. Public availability for the full judging period is unconfirmed.
 
