@@ -571,9 +571,59 @@ function Editor({
       }}
     >
       <div className="preview" style={{ background: s.color }}>
-        <b>{s.logo || s.name[0]}</b>
+        <b>
+          {s.image ? (
+            <img width={40} height={40} src={s.image} alt="" />
+          ) : (
+            s.logo || s.name[0]
+          )}
+        </b>
         {s.name}
       </div>
+      <label>
+        Brand logo (PNG or JPEG, up to 1 MB)
+        <input
+          type="file"
+          accept="image/png,image/jpeg"
+          onChange={async (e) => {
+            const file = e.target.files?.[0];
+            if (!file) return;
+            if (
+              file.size > 1048576 ||
+              !["image/png", "image/jpeg"].includes(file.type)
+            ) {
+              info("Choose a PNG or JPEG under 1 MB");
+              return;
+            }
+            try {
+              const bitmap = await createImageBitmap(file, {
+                resizeWidth: 40,
+                resizeHeight: 40,
+                resizeQuality: "high",
+              });
+              const canvas = document.createElement("canvas");
+              canvas.width = 40;
+              canvas.height = 40;
+              canvas.getContext("2d")!.drawImage(bitmap, 0, 0);
+              bitmap.close();
+              const image = canvas.toDataURL("image/png");
+              config((prev) => ({ ...prev, image }));
+              info("Preview ready. Save to apply.");
+            } catch {
+              info("Unable to read this image");
+            }
+          }}
+        />
+      </label>
+      {s.image && (
+        <button
+          type="button"
+          className="plain"
+          onClick={() => config({ ...s, image: "" })}
+        >
+          Remove logo
+        </button>
+      )}
       <label>
         Brand display name
         <input

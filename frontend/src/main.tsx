@@ -501,7 +501,15 @@ function Workspace({ token, exit }: { token: string; exit: () => void }) {
               choose={choose}
             />
           )}
-          {index === 3 && <Analytics desk={desk} rows={rows} n={n} />}
+          {index === 3 && (
+            <Analytics
+              token={token}
+              reload={reload}
+              desk={desk}
+              rows={rows}
+              n={n}
+            />
+          )}
           {index === 4 && (
             <Brands brands={desk.brands} token={token} reload={reload} />
           )}
@@ -563,6 +571,9 @@ function App() {
     <Workspace
       token={token}
       exit={() => {
+        void api("/api/logout", token, {}).catch(() =>
+          console.warn("Server sign-out unavailable"),
+        );
         supa?.auth.signOut({ scope: "local" });
         enter("");
       }}

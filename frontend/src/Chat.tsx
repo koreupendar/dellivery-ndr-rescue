@@ -59,6 +59,31 @@ export function Messages({
   );
 }
 const labels: Record<string, string[]> = {
+  safe: [
+    "Never share an OTP or UPI PIN.",
+    "OTP या UPI PIN साझा न करें।",
+    "OTP ya UPI PIN share na karein.",
+    "OTP அல்லது UPI PIN பகிர வேண்டாம்.",
+  ],
+  stop: [
+    "Type STOP to opt out.",
+    "संदेश बंद करने के लिए STOP लिखें।",
+    "Messages rokne ke liye STOP likhein.",
+    "நிறுத்த STOP என எழுதவும்.",
+  ],
+  opt: ["Opt out", "संदेश बंद करें", "Messages band karein", "நிறுத்து"],
+  checking: [
+    "Checking with the courier…",
+    "कूरियर से जाँच जारी है…",
+    "Courier se check kar rahe hain…",
+    "கூரியருடன் சரிபார்க்கிறோம்…",
+  ],
+  help: [
+    "Support requested · Automation paused",
+    "सहायता अनुरोध भेजा गया · बॉट रुका है",
+    "Support maanga hai · Bot ruka hai",
+    "உதவி கோரப்பட்டது · தானியக்கம் நிறுத்தப்பட்டது",
+  ],
   reattempt: ["Reschedule", "समय बदलें", "Time badlein", "நேரம் மாற்று"],
   address: ["Update address", "पता बदलें", "Address badlein", "முகவரி மாற்று"],
   "payment-mode": [
@@ -152,7 +177,16 @@ export function Chat({
         .then((v) => {
           if (live) set((x) => (x && x.version > v.version ? x : v));
         })
-        .catch((e) => warn(e.message));
+        .catch((e) => {
+          if (live) {
+            warn(e.message);
+            if (e.message === "Session expired") {
+              clearInterval(timer);
+              set(undefined);
+              if (!back) sessionStorage.removeItem("customer-session");
+            }
+          }
+        });
     reload();
     let timer = setInterval(() => {
       if (!document.hidden) reload();
@@ -161,7 +195,18 @@ export function Chat({
       live = false;
       clearInterval(timer);
     };
-  }, [path, token]);
+  }, [path, token, !!back]);
+  if (error === "Session expired")
+    return (
+      <main className="center" role="alert">
+        This private link has expired. Ask delivery support for a fresh link.
+        {back && (
+          <button className="btn" onClick={back}>
+            Back to desk
+          </button>
+        )}
+      </main>
+    );
   if (!c)
     return <div className="center">{error || "Opening your secure chat…"}</div>;
   const l = (k: string) => labels[k]?.[Object.keys(lang).indexOf(c.lang)] || k;
@@ -226,7 +271,10 @@ export function Chat({
     );
   };
   return (
-    <div className="chat-screen">
+    <div
+      className="chat-screen"
+      lang={c.lang === "hinglish" ? "hi-Latn" : c.lang}
+    >
       <section
         className="chat"
         style={
@@ -240,7 +288,11 @@ export function Chat({
             </button>
           )}
           <div className="chatmark">
-            {c.settings.logo || <Truck size={24} />}
+            {c.settings.image ? (
+              <img width={40} height={40} alt="" src={c.settings.image} />
+            ) : (
+              c.settings.logo || <Truck size={24} />
+            )}
           </div>
           <div className="grow">
             <h3>{c.brand}</h3>
@@ -299,7 +351,7 @@ export function Chat({
                 disabled={busy}
                 onClick={() => send("STOP")}
               >
-                Opt out
+                {l("opt")}
               </button>
             )}
           </div>
@@ -308,10 +360,10 @@ export function Chat({
             <div className="choices">
               {c.state === "human" ? (
                 <span className="inline">
-                  <Headphones size={16} /> Support requested · Automation paused
+                  <Headphones size={16} /> {l("help")}
                 </span>
               ) : pending ? (
-                <span>Checking with the courier…</span>
+                <span role="status">{l("checking")}</span>
               ) : refusing ? (
                 <>
                   {[
@@ -436,8 +488,7 @@ export function Chat({
           </>
         )}
         <footer>
-          <LockKeyhole size={12} /> Never share an OTP or UPI PIN.{" "}
-          {finished ? "" : "Type STOP to opt out."}
+          <LockKeyhole size={12} /> {l("safe")} {finished ? "" : l("stop")}
         </footer>
       </section>
     </div>

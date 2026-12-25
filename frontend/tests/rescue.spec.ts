@@ -35,6 +35,10 @@ test("overview and queue", async ({ page }) => {
   await button(page, "Close case");
   await button(page, "Brands");
   await page.getByLabel("Brand display name").fill("Pilot Store");
+  await page
+    .locator("input[type=file]")
+    .setInputFiles("test-results/login.png");
+  await expect(page.getByText("Preview ready. Save to apply.")).toBeVisible();
   await button(page, "Save changes");
   await expect(page.getByText("Changes saved")).toBeVisible();
   await button(page, "Analytics");
@@ -86,8 +90,17 @@ test("language, handoff and STOP", async ({ page }) => {
   await chat(page);
   await page.getByLabel("Language", { exact: true }).selectOption("hi");
   await button(page, "सहायता लें");
-  await expect(page.getByText(/Automation paused/)).toBeVisible();
+  await expect(page.getByText(/बॉट रुका है/)).toBeVisible();
   await page.getByLabel("Message", { exact: true }).fill("STOP");
   await button(page, "Send message");
   await expect(page.locator(".closure")).toContainText("Opted out");
+});
+
+test("expired customer link clears session", async ({ page }) => {
+  await page.goto("/#chat/invalid/expired");
+  await expect(page.getByRole("alert")).toContainText("expired");
+  await page.reload();
+  await expect(
+    page.getByText("Open your private chat link again."),
+  ).toBeVisible();
 });

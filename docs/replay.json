@@ -33,8 +33,11 @@
     "pin_rejection_correct": 55,
     "fields": 359,
     "correct_fields": 359,
+    "identifiable": 265,
+    "identified": 265,
     "language_samples": 279,
-    "first_turn_language": 272
+    "first_turn_language": 272,
+    "language_neutral_stop": 14
   },
   "groups": {
     "development": 240,
@@ -47,6 +50,6 @@
     "ta_matched": 49
   },
   "failures": [],
-  "median_ms": 31.93,
+  "median_ms": 22.41,
   "model_calls": 0
 }

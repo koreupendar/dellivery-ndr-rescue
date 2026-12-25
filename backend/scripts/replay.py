@@ -103,6 +103,14 @@ def evaluate(items):
                 checks["fields"] += 1
                 checks["correct_fields"] += int(value == gold[field])
             if turns:
+                if (
+                    language.stop(text := turns[0])
+                    and text.strip().casefold() == "stop"
+                ):
+                    checks["language_neutral_stop"] += 1
+                else:
+                    checks["identifiable"] += 1
+                    checks["identified"] += int(language.detect(turns[0]) == lang)
                 checks["language_samples"] += 1
                 checks["first_turn_language"] += int(language.detect(turns[0]) == lang)
             split = "reserved" if i % 5 == 4 else "development"

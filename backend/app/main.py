@@ -1,3 +1,4 @@
+import base64, struct
 import hmac, logging, threading, re, json
 from collections import defaultdict, deque
 from contextlib import asynccontextmanager
@@ -208,6 +209,7 @@ class Options(Strict):
     name: str = Field(min_length=1, max_length=45)
     color: str = Field(pattern=r"^#[a-fA-F0-9]{6}$")
     logo: str = Field(max_length=3, default="")
+    image: str = Field(default="", max_length=11000)
     tone: Literal["Friendly", "Formal"] = "Friendly"
     greeting: str = Field(max_length=65, default="")
     actions: list[Literal["address", "reattempt", "payment-mode", "rto"]] = Field(
@@ -220,6 +222,17 @@ class Options(Strict):
 
     @model_validator(mode="after")
     def safety(self):
+        if self.image:
+            if not self.image.startswith("data:image/png;base64,"):
+                raise ValueError("Expected PNG")
+            raw = base64.b64decode(self.image.split(",", 1)[1], validate=True)
+            if (
+                raw[:16] != b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"
+                or len(raw) < 45
+                or struct.unpack(">II", raw[16:24]) != (40, 40)
+                or not raw.endswith(bytes.fromhex("0000000049454e44ae426082"))
+            ):
+                raise ValueError("Invalid icon")
         for t in (self.name, self.greeting, self.logo):
             if (
                 not re.fullmatch(r"[\w\s!&.'-]*", t)
@@ -269,6 +282,13 @@ def start():
     return {"token": auth.issue("admin", tenant, ttl=7100)}
 
 
+@app.post("/api/logout")
+def logout(u=user):
+    with Session.begin() as s:
+        s.merge(Meta(id=u["revocation"], value=max(now() + 86400, u["exp"])))
+    return {"signed_out": True}
+
+
 @app.post("/api/session")
 def login(body: Login):
     if cfg.MODE != "sandbox" or not hmac.compare_digest(
@@ -284,6 +304,9 @@ def row(c, b, t):
     if c.state in ("human", "uncertain"):
         priority = "Urgent"
         why = "Desk attention needed"
+    elif c.state not in engine.TERMINAL and c.sentiment == "Frustrated":
+        priority = "High"
+        why = "Frustration reported"
     elif c.state not in engine.TERMINAL and (c.attempt > 1 or now() - c.failed > 1800):
         priority = "High"
         why = "Repeat attempt" if c.attempt > 1 else "Over 30 minutes old"
@@ -313,7 +336,7 @@ def row(c, b, t):
 
 
 @app.get("/api/desk")
-def desk(u=user):
+def desk(u=user, offset: int = 0, limit: int | None = None):
     only_staff(u)
     with Session() as s:
         q = (
@@ -326,7 +349,29 @@ def desk(u=user):
         if u["role"] == "brand":
             q = q.where(Case.brand == u["brand"])
             brands = brands.where(Brand.id == u["brand"])
-        rows = [row(*r) for r in s.execute(q.order_by(Case.updated.desc()))]
+        if offset < 0 or limit is not None and not 1 <= limit <= 500:
+            raise HTTPException(422, "Invalid page")
+        q = q.order_by(Case.updated.desc(), Case.id).offset(offset)
+        if limit:
+            q = q.limit(limit + 1)
+        rows = [
+            dict(
+                row(c, b, t),
+                sentiment=c.sentiment,
+                escalation=t.reason if t and t.active else "",
+                reminded=c.reminded,
+            )
+            for c, b, t in s.execute(q)
+        ]
+        more = limit is not None and len(rows) > limit
+        if more:
+            rows.pop()
+        failed = []
+        if u["role"] == "admin":
+            failed = [
+                dict(id=j.id, kind=j.kind, error=j.error, tries=j.tries)
+                for j in s.scalars(failed_jobs(u["tenant"]).limit(30))
+            ]
         usage = (
             s.execute(
                 select(
@@ -336,6 +381,7 @@ def desk(u=user):
                     func.sum(Usage.tokens),
                     func.sum(Usage.cost),
                     func.avg(Usage.ms),
+                    func.count().filter(Usage.success.is_(False)),
                 )
                 .join(Case)
                 .where(Case.tenant == u["tenant"])
@@ -349,12 +395,43 @@ def desk(u=user):
             tenant=u["tenant"],
             demo=cfg.DEMO or u["tenant"].startswith("demo-"),
             rows=rows,
+            next_offset=offset + len(rows) if more else None,
+            failed_jobs=failed,
             brands=[
                 dict(id=b.id, name=b.name, settings=b.settings)
                 for b in s.scalars(brands)
             ],
             usage=[list(r) for r in usage],
         )
+
+
+def failed_jobs(tenant):
+    ids = select(Case.id).where(Case.tenant == tenant)
+    return (
+        select(Job)
+        .where(
+            Job.state == "dead",
+            ((Job.kind.in_(["remind", "handoff"])) & Job.target.in_(ids))
+            | ((Job.kind == "register") & (Job.target == tenant)),
+        )
+        .order_by(Job.due.desc())
+    )
+
+
+@app.post("/api/jobs/{jid}/retry")
+def retry_job(jid: str, u=user):
+    auth.require(u, "admin")
+    with Session.begin() as s:
+        j = s.scalar(failed_jobs(u["tenant"]).where(Job.id == jid).with_for_update())
+        if not j:
+            raise HTTPException(404, "Job unavailable")
+        j.state = "queued"
+        j.tries = 0
+        j.due = now()
+        j.error = ""
+        if j.kind != "register":
+            s.add(Audit(case_id=j.target, actor=u["sub"], event="Retry " + j.kind))
+        return {"state": "queued"}
 
 
 @app.put("/api/brands/{bid}")
@@ -381,7 +458,24 @@ def detail(s, c, u):
         days=tms.days(),
         demo=cfg.DEMO or c.tenant.startswith("demo-"),
         pending=cfg.unseal(c.pending),
-        summary=c.summary,
+        summary=" · ".join(
+            filter(
+                None,
+                [
+                    c.summary or "No customer reply",
+                    "Attempt " + str(c.attempt),
+                    "Reminder sent" if c.reminded else "",
+                    {
+                        "date": "Ask for a delivery day",
+                        "slot": "Ask for a time slot",
+                        "confirmation": "Awaiting explicit approval",
+                        "address": "Check address and serviceability",
+                        "uncertain": "Verify carrier response before further changes",
+                        "human": "Staff follow-up required",
+                    }.get(c.state, ""),
+                ],
+            )
+        ),
         sentiment=c.sentiment,
         messages=[
             dict(id=m.id, role=m.role, text=cfg.unseal(m.body), at=m.at)

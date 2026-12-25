@@ -28,7 +28,7 @@ def detect(t, prior="en"):
     if re.search("[\u0900-\u097f]", t):
         return "hi"
     if re.search(
-        r"\b(haan|kal|parso|nahi|ghar|hai|kya|bhej|chahiye|karo|aaj|shaam|accha|bekaar|lunga|pagal|ji|sahi|pehle|subah|dopahar|jeeta|karo|mujhe|mat)\b",
+        r"\b(haan|bhai|bhejna|bhejo|kahan|karna|madad|pata|paise|lena|dobara|kal|parso|nahi|ghar|hai|kya|bhej|chahiye|karo|aaj|shaam|accha|bekaar|lunga|pagal|ji|sahi|pehle|subah|dopahar|jeeta|karo|mujhe|mat)\b",
         t,
     ):
         return "hinglish"
@@ -43,7 +43,7 @@ def detect(t, prior="en"):
 def sensitive(t):
     return bool(
         re.search(
-            r"\b(otp|upi pin|cvv|password|pin number)\b|(?:\d[ -]*){10,}|[\w.-]+@[\w.-]+",
+            r"\b(otp|upi[ -]?pin|cvv|password|pin number|security code|passcode|credit card|debit card)\b|(?:\d[ -]*){10,}|ओटीपी|पासवर्ड|கடவுச்சொல்|ஓடிபி|[\w.-]+@[\w.-]+",
             normal(t),
         )
     )
@@ -59,11 +59,19 @@ def promise(t):
 
 
 def parse_date(t):
+    if (
+        re.search(
+            r"yesterday|last week|next week|कल नहीं|(?:today|tomorrow|kal|आज|कल|நாளை|இன்று)\s*(?:or|या|/|அல்லது)\s*(?:today|tomorrow|kal|आज|कल|நாளை|இன்று)",
+            t,
+        )
+        or len(set(re.findall(r"\b\d{4}-\d{2}-\d{2}\b", t))) > 1
+    ):
+        return "invalid"
     if m := re.search(r"\b\d{4}-\d{2}-\d{2}\b", t):
         return m[0]
     for off, pattern in [
         (2, r"day after (?:tomorrow|tmrw)|parso|परस|नरसों|நாளை மறுநாள்|நாளைமறுநாள்"),
-        (1, r"tom+or+ow|tmrw|tmr\b|\bkal\b|कल|நாளை"),
+        (1, r"tom+or+ow|tmr+w|tmro|tmr\b|\bkal\b|कल|நாளை"),
         (0, r"today|\baaj\b|आज|இன்று"),
     ]:
         if re.search(pattern, t):
@@ -85,13 +93,17 @@ def parse_slot(t):
         for k, p in zip(
             tms.SLOTS,
             (
-                r"morning|mrng|subah|सुबह|காலை",
+                r"morning|mornin\b|mrng|subah|सुबह|காலை",
                 r"afternoon|dopahar|दोपहर|மதியம்",
-                r"evening|evng|shaam|sham\b|शाम|மாலை",
+                r"evening|evning|evng|shaam|sham\b|शाम|மாலை",
             ),
         )
         if re.search(p, t)
     ]
+    if matches and re.search(
+        r"\b(?:not|except|avoid|before|(?<!day )after)\b|नहीं|வேண்டாம்", t
+    ):
+        return "invalid"
     return matches[0] if len(matches) == 1 else ("invalid" if matches else None)
 
 
@@ -136,7 +148,7 @@ def intent(t):
     if re.search(r"idiot|pagal|bekaar|hell\b|बेकार|பயனற்றவர்கள்|fuck|useless", t):
         return "close_politely"
     if re.search(
-        r"support|human|escalate|agent|representative|talk to|complaint|इंसान|सहायता|உதவி|பிரதிநிதி",
+        r"supervisor|manager|customer care|support|human|escalate|agent|representative|talk to|complaint|इंसान|सहायता|உதவி|பிரதிநிதி",
         t,
     ):
         return "human"
@@ -162,22 +174,25 @@ def intent(t):
         return "cancel"
     found = []
     if re.search(
-        "refuse|return|cancel (?:it|order|my|delivery)|don['’]?t want|do not want|no longer|nahi chahiye|wapas|वापस|नहीं चाहिए|திருப்பி|வேண்டாம்",
+        "refuse|return|cancel (?:it|order|my|delivery)|don['’]?t want|do not want|no longer|nahi chahiye|nhi chaiye|wapas|वापस|नहीं चाहिए|திருப்பி|வேண்டாம்",
         t,
     ):
         found.append("rto")
     if re.search(
-        r"address|adress|pincode|landmark|ghar ka number|पता|पिनकोड|முகவரி|,\s*near\s+",
+        r"address|adress|addres\b|addess|pincode|landmark|ghar ka number|पता|पिनकोड|முகவரி|,\s*near\s+",
         t,
     ):
         found.append("address")
-    if re.search(r"pre[- ]?paid|online|upi|payment link|pay now|ऑनलाइन|ஆன்லைனில்", t):
+    if re.search(
+        r"pre[- ]?paid|online|on-line|pay digitally|upi|payment link|pay now|ऑनलाइन|ஆன்லைனில்",
+        t,
+    ):
         found.append("payment-mode")
     if (
         parse_date(t)
         or parse_slot(t)
         or re.search(
-            r"resch|re.sch|redeliv|re-?attempt|another (time|day)|later|change (?:time|date)|फिर से|மீண்டும்",
+            r"send again|bring it again|deliver again|dobara|फिर भेज|மறுபடியும்|resch|re.sch|redeliv|re-?attempt|another (time|day)|later|change (?:time|date)|फिर से|மீண்டும்",
             t,
         )
     ):

@@ -230,6 +230,9 @@ def run_action(aid):
 
 
 def cleanup(s):
+    for marker in s.scalars(select(Meta).where(Meta.id.startswith("logout:"))):
+        if marker.value < now():
+            s.delete(marker)
     s.execute(delete(Signal).where(Signal.at < now() - 3600))
     for tenant in s.scalars(
         select(Tenant).where(Tenant.expires > 0, Tenant.expires < now())
@@ -247,6 +250,9 @@ def cleanup(s):
     ids = select(Case.id).where(
         Case.state.in_(TERMINAL),
         Case.updated < now() - int(cfg.get("RETENTION_DAYS", "30")) * 86400,
+    )
+    s.execute(
+        update(Case).where(Case.id.in_(ids), Case.pending != "").values(pending="")
     )
     s.execute(delete(Message).where(Message.case_id.in_(ids)))
     s.execute(

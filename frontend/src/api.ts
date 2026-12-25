@@ -20,6 +20,7 @@ export type Settings = {
   name: string;
   color: string;
   logo: string;
+  image?: string;
   tone: string;
   greeting: string;
   actions: string[];
@@ -49,11 +50,15 @@ export type Row = {
   priority: string;
   why: string;
   responded: boolean;
+  sentiment?: string;
+  escalation?: string;
+  reminded?: boolean;
 };
 export type Desk = {
   rows: Row[];
   brands: Brand[];
-  usage: [string, string, number, number, number, number][];
+  usage: [string, string, number, number, number, number, number][];
+  failed_jobs?: { id: string; kind: string; tries: number; error: string }[];
   role: string;
   tenant: string;
   demo: boolean;
@@ -177,6 +182,8 @@ export async function api<T>(
   const v = await r
     .json()
     .catch(() => ({ detail: "Could not reach the service" }));
+  if (r.status === 401 && path.startsWith("/api/cases/"))
+    throw new Error("Session expired");
   if (!r.ok || v.detail)
     throw new Error(v.detail || "The service is unavailable");
   return v;

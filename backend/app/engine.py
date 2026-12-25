@@ -218,6 +218,8 @@ def turn(
     kind = choice or nlp.intent(t)
     if nlp.sensitive(t) or nlp.promise(t):
         kind = nlp.intent(t)
+    if re.search(r"angry|frustrated|fed up|worst|unacceptable|गुस्सा|नाराज़|கோபம்", t):
+        c.sentiment = "Frustrated"
     if kind == "unclear" and c.state in ("date", "slot", "address"):
         kind = p.get("kind", "unclear")
     if kind == "unclear":
@@ -266,7 +268,9 @@ def turn(
         c.sentiment = "Frustrated"
         c.outcome = kind
         return answer(kind, "closed")
-    if kind in ("unsafe", "no_promise", "redirect", "multi"):
+    if kind == "multi":
+        return unclear("multi")
+    if kind in ("unsafe", "no_promise", "redirect"):
         return answer(kind)
     if kind == "info":
         answer("wait")
@@ -282,7 +286,8 @@ def turn(
         return transfer(s, c, "Action unavailable for brand")
     data = (
         p.get("data", {})
-        if p.get("kind") == kind and c.state in ("address", "date", "slot")
+        if p.get("kind") == kind
+        and c.state in ("address", "date", "slot", "confirmation")
         else {}
     )
     if kind == "reattempt":

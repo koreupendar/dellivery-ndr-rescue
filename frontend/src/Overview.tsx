@@ -8,6 +8,7 @@ import {
   Activity,
 } from "lucide-react";
 import {
+  api,
   Row,
   getStats,
   group,
@@ -289,7 +290,14 @@ export function Charts({ rows, n }: Props) {
     </div>
   );
 }
-export function Analytics({ desk, rows, n }: Props & { desk: Desk }) {
+export function Analytics({
+  desk,
+  rows,
+  n,
+  token,
+  reload,
+}: Props & { desk: Desk; token: string; reload: () => void }) {
+  const [result, report] = useState("");
   const s = getStats(rows);
   return (
     <>
@@ -306,6 +314,12 @@ export function Analytics({ desk, rows, n }: Props & { desk: Desk }) {
             "Payment pending",
             rows.filter((x) => x.state === "payment_pending").length,
           ],
+          ["Reminders sent", rows.filter((x) => x.reminded).length],
+          [
+            "Unassigned escalations",
+            rows.filter((x) => x.state === "human" && !x.owner).length,
+          ],
+          ["Urgent cases", rows.filter((x) => x.priority === "Urgent").length],
           ["Replies received", rows.filter((x) => x.responded).length],
           ["Awaiting reply", rows.filter((x) => x.state === "waiting").length],
         ].map(([label, v]) => (
@@ -337,6 +351,46 @@ export function Analytics({ desk, rows, n }: Props & { desk: Desk }) {
           </section>
         ))}
       </div>
+      <div className="charts">
+        {(
+          [
+            [
+              "Sentiment cues",
+              rows
+                .filter((x) => x.responded)
+                .map((x) => x.sentiment || "Unknown"),
+            ],
+            [
+              "Open escalations",
+              rows
+                .filter((x) => x.state === "human")
+                .map((x) => x.escalation || "Needs review"),
+            ],
+            [
+              "Current agent workload",
+              rows
+                .filter((x) => x.state === "human")
+                .map((x) => x.owner || "Unassigned"),
+            ],
+          ] as const
+        ).map(([title, values]) => (
+          <section key={title} className="panel bars">
+            <h3>{title}</h3>
+            {!values.length && <p>No cases in this period.</p>}
+            {group(values).map(([key, count]) => (
+              <div key={key}>
+                <label>
+                  {key}
+                  <strong>{count}</strong>
+                </label>
+                <div>
+                  <div style={{ width: (100 * count) / values.length + "%" }} />
+                </div>
+              </div>
+            ))}
+          </section>
+        ))}
+      </div>
       <section className="panel pad">
         <h3>Cost and measurement</h3>
         <p>
@@ -353,12 +407,34 @@ export function Analytics({ desk, rows, n }: Props & { desk: Desk }) {
         </p>
         {desk.role === "admin" && (
           <>
-            <h3>AI usage · All time</h3>
+            <h3>Failed background jobs</h3>
+            {!desk.failed_jobs?.length && <p>No eligible retries.</p>}
+            {desk.failed_jobs?.map((j) => (
+              <p key={j.id}>
+                {j.kind} · {j.tries} attempts · {j.error}{" "}
+                <button
+                  className="btn"
+                  onClick={async () => {
+                    try {
+                      await api("/api/jobs/" + j.id + "/retry", token, {});
+                      report("Retry queued");
+                      reload();
+                    } catch (e) {
+                      report((e as Error).message);
+                    }
+                  }}
+                >
+                  Retry
+                </button>
+              </p>
+            ))}
+            <span role="status">{result}</span>
+            <h3>AI usage · Retained cases</h3>
             {desk.usage.length ? (
-              desk.usage.map(([p, m, c, t, amt, ms]) => (
+              desk.usage.map(([p, m, c, t, amt, ms, failures]) => (
                 <p key={p + m}>
-                  {p} / {m} · {c} requests · {t} tokens · USD {amt.toFixed(4)}{" "}
-                  reserved · {Math.round(ms)} ms average
+                  {p} / {m} · {c} requests · {failures || 0} failed · {t} tokens
+                  · USD {amt.toFixed(4)} reserved · {Math.round(ms)} ms average
                 </p>
               ))
             ) : (

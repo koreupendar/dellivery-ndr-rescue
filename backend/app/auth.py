@@ -2,7 +2,8 @@ import hmac
 import jwt
 from fastapi import HTTPException, Request
 from . import config as cfg
-from .db import now, uid
+from .db import now, uid, Session, Meta
+from sqlalchemy.exc import SQLAlchemyError
 
 _jwks = (
     jwt.PyJWKClient(cfg.SUPA + "/auth/v1/.well-known/jwks.json", timeout=4)
@@ -55,14 +56,25 @@ def identity(request: Request):
                 issuer=cfg.SUPA + "/auth/v1",
                 options=options,
             )
-            claims = dict(user["app_metadata"], sub=user["sub"])
+            claims = dict(
+                user["app_metadata"],
+                sub=user["sub"],
+                session_id=user["session_id"],
+                exp=user["exp"],
+            )
             if claims.get("tenant") != cfg.TENANT:
                 raise ValueError()
         if claims.get("role") not in ("admin", "agent", "brand", "customer"):
             raise ValueError()
         if claims["role"] == "brand" and not claims.get("brand"):
             raise ValueError()
+        claims["revocation"] = "logout:" + claims.get("session_id", claims["sub"])
+        with Session() as s:
+            if s.get(Meta, claims["revocation"]):
+                raise ValueError()
         return claims
+    except SQLAlchemyError:
+        raise HTTPException(503, "Session check unavailable") from None
     except Exception:
         raise HTTPException(401, "Invalid or expired session") from None
 
