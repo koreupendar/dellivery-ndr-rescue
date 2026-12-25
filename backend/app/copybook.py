@@ -56,6 +56,12 @@ TEXT = {
         "Subah, dopahar ya shaam?",
         "காலை, மதியம் அல்லது மாலை?",
     ),
+    "address_first": (
+        "Let’s check the address first. Send your street, house number, landmark and pincode. I’ll ask separately about the new slot.",
+        "पहले मकान नंबर, सड़क, लैंडमार्क और पिनकोड भेजें। फिर समय की अलग पुष्टि करेंगे।",
+        "Pehle house number, street, landmark aur pincode bhejein. Phir slot alag se confirm karenge.",
+        "முதலில் வீட்டு எண், தெரு, அடையாளம் மற்றும் அஞ்சல் குறியீட்டை அனுப்பவும். பிறகு நேரத்தைத் தனியாக உறுதிப்படுத்தலாம்.",
+    ),
     "address_form": (
         "Send the house number, street, landmark and six-digit pincode. Use the form or type them here.",
         "मकान नंबर, सड़क, लैंडमार्क और छह अंकों का पिनकोड भेजें।",

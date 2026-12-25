@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Package,
   Clock3,
@@ -300,6 +300,47 @@ export function Analytics({
   reload,
 }: Props & { desk: Desk; token: string; reload: () => void }) {
   const [result, report] = useState("");
+  const [ops, update] = useState<{
+    agents: Record<
+      string,
+      { claims: number; replies: number; releases: number }
+    >;
+    issues: {
+      case_id: string;
+      awb: string;
+      kind: string;
+      status: string;
+      tries: number;
+      error: string;
+      due: number | null;
+    }[];
+    worker: boolean;
+    at: number;
+  }>();
+  const [opsError, fail] = useState(false);
+  useEffect(() => {
+    if (desk.role === "brand") return;
+    let active = true;
+    const refresh = () =>
+      api<NonNullable<typeof ops>>("/api/operations", token)
+        .then((v) => {
+          if (active) {
+            update(v);
+            fail(false);
+          }
+        })
+        .catch(() => {
+          if (active) fail(true);
+        });
+    refresh();
+    const timer = setInterval(() => {
+      if (!document.hidden) refresh();
+    }, 30000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [desk.role, token]);
   const s = getStats(rows);
   const shipments = shipmentStats(rows);
   const [spend, setSpend] = useState("");
@@ -403,6 +444,45 @@ export function Analytics({
           </section>
         ))}
       </div>
+      {opsError && (
+        <p role="alert" className="error">
+          Operations data unavailable. Check the connection.
+        </p>
+      )}
+      {ops && (
+        <section className="panel pad">
+          <h3>Agent activity · Last 7 days</h3>
+          {!Object.keys(ops.agents).length && (
+            <p>No staff activity in this period.</p>
+          )}
+          {Object.entries(ops.agents).map(([id, v]) => (
+            <p key={id}>
+              {id} · {v.claims} claims · {v.replies} replies · {v.releases}{" "}
+              handed back
+            </p>
+          ))}
+          <h3>Carrier follow-up · Latest 50 exceptions</h3>
+          {!desk.demo && !ops.worker && (
+            <p role="alert" className="error">
+              Worker heartbeat missing. Check the service before making changes.
+            </p>
+          )}
+          {!ops.issues.length && <p>No failed or uncertain carrier actions.</p>}
+          {ops.issues.map((j, i) => (
+            <p key={j.case_id + i}>
+              {j.awb} · {j.kind} · {j.status} · {j.tries} attempts ·{" "}
+              {j.error || "Awaiting evidence"} ·{" "}
+              {j.due
+                ? "Next check " +
+                  new Date(j.due * 1000).toLocaleString("en-IN", {
+                    timeZone: "Asia/Kolkata",
+                  }) +
+                  " IST"
+                : "Review the shipment timeline before further changes."}
+            </p>
+          ))}
+        </section>
+      )}
       <section className="panel pad">
         <h3>Cost and measurement</h3>
         <p>

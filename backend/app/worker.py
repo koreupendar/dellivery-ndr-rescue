@@ -19,7 +19,7 @@ from .db import (
     audit,
     now,
 )
-from .engine import transfer, ingest, TERMINAL
+from .engine import transfer, ingest, confirm, TERMINAL, ACTIONS
 from .copybook import say, display
 
 log = logging.getLogger("rescue")
@@ -120,6 +120,18 @@ def dispatch(target):
         if a.kind == "address":
             c.city = payload["city"]
         note(s, c, say(c, "done_" + a.kind, value=display(c, payload)))
+        if a.kind == "address" and c.pending:
+            next_slot = cfg.unseal(c.pending).get("followup")
+            c.pending = ""
+            if (
+                next_slot
+                and next_slot.get("date") in tms.days()
+                and next_slot.get("slot") in tms.SLOTS
+                and "reattempt"
+                in s.get(Brand, c.brand).settings.get("actions", ACTIONS)
+            ):
+                c.resolved = 0
+                confirm(s, c, "reattempt", dict(next_slot, note="Customer confirmed"))
 
 
 def process(jid, kind, target, attempt):
@@ -230,6 +242,13 @@ def run_action(aid):
 
 
 def cleanup(s):
+    for bucket in s.scalars(
+        select(Meta)
+        .where(Meta.id.startswith("http:"))
+        .with_for_update(skip_locked=True)
+    ):
+        if not bucket.value or bucket.value[-1] < now() - 3600:
+            s.delete(bucket)
     for marker in s.scalars(select(Meta).where(Meta.id.startswith("logout:"))):
         if marker.value < now():
             s.delete(marker)

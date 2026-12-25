@@ -67,11 +67,18 @@ def parse_date(t):
         or len(set(re.findall(r"\b\d{4}-\d{2}-\d{2}\b", t))) > 1
     ):
         return "invalid"
+    # A mix of distinct relative and calendar days requires clarification.
+    choices = re.findall(
+        r"day after (?:tomorrow|tmrw)|நாளை மறுநாள்|நாளைமறுநாள்|\b(?:today|tomorrow|tmrw|kal|aaj|parso|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b|आज|कल|परसों|இன்று|நாளை|\d{4}-\d{2}-\d{2}",
+        t,
+    )
+    if len(set(choices)) > 1:
+        return "invalid"
     if m := re.search(r"\b\d{4}-\d{2}-\d{2}\b", t):
         return m[0]
     for off, pattern in [
         (2, r"day after (?:tomorrow|tmrw)|parso|परस|नरसों|நாளை மறுநாள்|நாளைமறுநாள்"),
-        (1, r"tom+or+ow|tmr+w|tmro|tmr\b|\bkal\b|कल|நாளை"),
+        (1, r"tom+or+ow|tom+or+o|tmrw|2moro|tmr+w|tmro|tmr\b|\bkal\b|कल|நாளை"),
         (0, r"today|\baaj\b|आज|இன்று"),
     ]:
         if re.search(pattern, t):
@@ -93,9 +100,9 @@ def parse_slot(t):
         for k, p in zip(
             tms.SLOTS,
             (
-                r"morning|mornin\b|mrng|subah|सुबह|காலை",
+                r"morning|mornin\b|mrng|mornng|subha|subah|सुबह|காலை",
                 r"afternoon|dopahar|दोपहर|மதியம்",
-                r"evening|evning|evng|shaam|sham\b|शाम|மாலை",
+                r"evening|evning|eveng|evng|shaam|sham\b|शाम|மாலை",
             ),
         )
         if re.search(p, t)
@@ -132,6 +139,23 @@ def address(t, old, city):
     return d
 
 
+def requested_language(t):
+    t = normal(t).strip(" .!,?")
+    for code, pattern in [
+        ("hi", r"hindi|हिंदी|हिन्दी"),
+        ("ta", r"tamil|தமிழ்|தமிழில்"),
+        ("hinglish", "hinglish"),
+        ("en", r"english|अंग्रेजी|ஆங்கிலம்"),
+    ]:
+        if re.fullmatch(
+            r"(?:(?:please )?(?:reply|talk|speak|continue|switch|chat|respond)(?: to me)? (?:in |to )?|please |in )?(?:"
+            + pattern
+            + r")(?: please| only| mein| में| में बोलो| mein bolo| பேசுங்கள்)?",
+            t,
+        ):
+            return code
+
+
 def intent(t):
     t = normal(t).strip(" .!?,।")
     if stop(t):
@@ -145,7 +169,10 @@ def intent(t):
         t,
     ):
         return "redirect"
-    if re.search(r"idiot|pagal|bekaar|hell\b|बेकार|பயனற்றவர்கள்|fuck|useless", t):
+    if re.search(
+        r"idiot|stupid|moron|बेवकूफ|முட்டாள்|pagal|bekaar|hell\b|बेकार|பயனற்றவர்கள்|fuck|useless",
+        t,
+    ):
         return "close_politely"
     if re.search(
         r"supervisor|manager|customer care|support|human|escalate|agent|representative|talk to|complaint|इंसान|सहायता|உதவி|பிரதிநிதி",
@@ -153,7 +180,7 @@ def intent(t):
     ):
         return "human"
     if re.fullmatch(
-        r"yes(?:,? (?:correct|please|confirm|do it|that['’]?s right))?|confirm(?:ed)?|yeah|ok(?:ay)?|haan(?: sahi hai)?|ha+n ji|हाँ(?:,? सही है)?|हां|ஆம்(?:,? சரி)?|சரி",
+        r"yep|yes please do|bilkul|haan kar do|हाँ कर दो|சரி செய்யுங்கள்|yes(?:,? (?:correct|please|confirm|do it|that['’]?s right))?|confirm(?:ed)?|yeah|ok(?:ay)?|haan(?: sahi hai)?|ha+n ji|हाँ(?:,? सही है)?|हां|ஆம்(?:,? சரி)?|சரி",
         t,
     ):
         return "confirm"
@@ -179,12 +206,12 @@ def intent(t):
     ):
         found.append("rto")
     if re.search(
-        r"address|adress|addres\b|addess|pincode|landmark|ghar ka number|पता|पिनकोड|முகவரி|,\s*near\s+",
+        r"address|adress|adrs\b|addrss|addres\b|addess|pincode|landmark|ghar ka number|पता|पिनकोड|முகவரி|,\s*near\s+",
         t,
     ):
         found.append("address")
     if re.search(
-        r"pre[- ]?paid|online|on-line|pay digitally|upi|payment link|pay now|ऑनलाइन|ஆன்லைனில்",
+        r"pre[- ]?paid|online|on-line|pay digitally|upi|payment link|pay now|prepay|pay by card|ऑनलाइन|ஆன்லைனில்",
         t,
     ):
         found.append("payment-mode")

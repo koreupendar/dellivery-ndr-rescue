@@ -14,6 +14,7 @@ for path in [Path(".env"), Path(".local/dbpw"), *Path(".local").glob("*-access.t
         for line in path.read_bytes().splitlines():
             if path.name == ".env" and line.partition(b"=")[0] in {
                 b"GEMINI_MODEL",
+                b"GEMINI_BACKUP_MODEL",
                 b"GROQ_MODEL",
                 b"OPENAI_MODEL",
                 b"OPENROUTER_MODEL",

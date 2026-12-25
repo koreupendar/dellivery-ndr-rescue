@@ -3,6 +3,7 @@ import hmac, logging, threading, re, json
 from collections import defaultdict, deque
 from contextlib import asynccontextmanager
 from typing import Literal
+from starlette.concurrency import run_in_threadpool
 from fastapi import FastAPI, Request, HTTPException, Depends
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -96,6 +97,25 @@ hits = defaultdict(deque)
 log = logging.getLogger("uvicorn.error")
 
 
+def shared_limit(ip, group, limit):
+    """Serialize a sliding window across replicas without persisting IP addresses."""
+    from sqlalchemy.dialects.postgresql import insert
+
+    key = (
+        "http:"
+        + hmac.digest(cfg.SECRET.encode(), (group + "|" + ip).encode(), "sha256").hex()
+    )
+    with Session.begin() as s:
+        s.execute(insert(Meta).values(id=key, value=[]).on_conflict_do_nothing())
+        row = lock(s, Meta, key)
+        stamp = now()
+        recent = [ts for ts in row.value if ts > stamp - 60]
+        if len(recent) >= limit:
+            return False
+        row.value = recent + [stamp]
+        return True
+
+
 @app.middleware("http")
 async def protect(r: Request, next_handler):
     rid = uid()
@@ -118,7 +138,17 @@ async def protect(r: Request, next_handler):
     if endpoint != "/health" and r.method != "OPTIONS":
         key = (ip, endpoint if endpoint in ("/api/session", "/api/demo") else "api")
         limit = 8 if key[1] != "api" else 200
-        window = hits[key]
+        if not sqlite:
+            try:
+                if not await run_in_threadpool(shared_limit, ip, key[1], limit):
+                    return JSONResponse(
+                        {"detail": "Please wait before retrying"},
+                        429,
+                        headers={"Retry-After": "60"},
+                    )
+            except Exception:
+                return JSONResponse({"detail": "Service temporarily unavailable"}, 503)
+        window = hits[key] if sqlite else deque()
         while window and window[0] < now() - 60:
             window.popleft()
         if len(window) >= limit:
@@ -342,6 +372,28 @@ def row(c, b, t):
     elif c.state not in engine.TERMINAL and (c.attempt > 1 or now() - c.failed > 1800):
         priority = "High"
         why = "Repeat attempt" if c.attempt > 1 else "Over 30 minutes old"
+    if c.state not in engine.TERMINAL:
+        factors = []
+        if c.state == "human":
+            factors.append("Support requested")
+        if c.state == "uncertain":
+            factors.append("Carrier result unknown")
+        if c.reminded and not c.responded:
+            factors.append("No reply after reminder")
+        if c.attempt > 1:
+            factors.append("Repeated failure")
+        if c.sentiment == "Frustrated":
+            factors.append("Frustration reported")
+        if now() - c.failed > 7200:
+            factors.append("Over two hours old")
+        if factors:
+            why = " · ".join(factors)
+            if len(factors) >= 3:
+                priority = "Urgent"
+            elif priority == "Normal":
+                priority = "High"
+    else:
+        why = "Case closed"
     return dict(
         id=c.id,
         awb=c.awb,
@@ -365,6 +417,74 @@ def row(c, b, t):
         owner=t.owner[:8] if t and t.active else "",
         version=c.version,
     )
+
+
+@app.get("/api/operations")
+def operations(u=user):
+    auth.require(u, "admin", "agent")
+    with Session() as s:
+        cutoff = now() - 7 * 86400
+        by_agent = {}
+        for actor, event, count in s.execute(
+            select(Audit.actor, Audit.event, func.count())
+            .join(Case)
+            .where(
+                Case.tenant == u["tenant"],
+                Audit.at >= cutoff,
+                Audit.event.in_(
+                    ["Claimed by desk", "Staff reply", "Released to assistant"]
+                ),
+            )
+            .group_by(Audit.actor, Audit.event)
+        ):
+            stats = by_agent.setdefault(
+                actor[:8], dict(claims=0, replies=0, releases=0)
+            )
+            stats[
+                {
+                    "Claimed by desk": "claims",
+                    "Staff reply": "replies",
+                    "Released to assistant": "releases",
+                }[event]
+            ] = count
+        issues = [
+            dict(
+                case_id=cid,
+                awb=awb,
+                kind=kind,
+                status=status,
+                tries=tries,
+                error=error,
+                due=due if status == "uncertain" else None,
+            )
+            for cid, awb, kind, status, tries, error, due in s.execute(
+                select(
+                    Case.id,
+                    Case.awb,
+                    Action.kind,
+                    Action.status,
+                    Job.tries,
+                    Job.error,
+                    Job.due,
+                )
+                .select_from(Case)
+                .join(Action, Action.case_id == Case.id)
+                .join(Job, (Job.kind == "dispatch") & (Job.target == Action.id))
+                .where(
+                    Case.tenant == u["tenant"],
+                    Action.status.in_(["uncertain", "failed"]),
+                )
+                .order_by(Action.at.desc())
+                .limit(50)
+            )
+        ]
+        heartbeat = s.get(Meta, "worker")
+        return dict(
+            agents=by_agent,
+            issues=issues,
+            worker=bool(heartbeat and now() - heartbeat.value < 150),
+            at=now(),
+        )
 
 
 @app.get("/api/desk")
@@ -572,6 +692,28 @@ def detail(s, c, u):
 def case(cid: str, u=user):
     with Session() as s:
         return detail(s, s.get(Case, cid), u)
+
+
+@app.post("/api/cases/{cid}/coach")
+def coach(cid: str, u=user):
+    from . import ai
+
+    auth.require(u, "admin", "agent")
+    with Session.begin() as s:
+        c = s.get(Case, cid)
+        auth.allowed(u, c)
+        if c.stopped or c.state in engine.TERMINAL + engine.BUSY:
+            raise HTTPException(409, "Case is closed or processing")
+        c.preview = c.tenant.startswith("demo-")
+        draft = ai.route(s, c, "", coach=True)
+        if not isinstance(draft, ai.Coach):
+            return {"available": False}
+        return dict(
+            available=True,
+            version=c.version,
+            model=c.inference.model,
+            **draft.model_dump(),
+        )
 
 
 @app.post("/api/cases/{cid}/link")

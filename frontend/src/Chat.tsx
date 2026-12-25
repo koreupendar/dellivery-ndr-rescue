@@ -18,16 +18,25 @@ import { api, clock, Detail, lang, open, Msg, money, states } from "./api";
 export function Messages({
   items,
   staff = false,
+  language = "en",
 }: {
   items: Msg[];
   staff?: boolean;
+  language?: string;
 }) {
+  const word = (k: string) =>
+    labels[k]?.[Object.keys(lang).indexOf(language)] || k;
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (box.current) box.current.scrollTop = box.current.scrollHeight;
   }, [items.length]);
   return (
-    <div className="messages" role="log" aria-label="Messages" ref={box}>
+    <div
+      className="messages"
+      role="log"
+      aria-label={word("Messages")}
+      ref={box}
+    >
       {items.map((m) => (
         <div
           key={m.id}
@@ -40,12 +49,12 @@ export function Messages({
         >
           <small>
             {m.role === "assistant"
-              ? "Rescue assistant"
+              ? word("Rescue assistant")
               : m.role === "agent"
-                ? "Support agent"
+                ? word("Support agent")
                 : staff
                   ? "Customer"
-                  : "You"}
+                  : word("You")}
           </small>
           {m.text}
           <span>
@@ -54,11 +63,59 @@ export function Messages({
           </span>
         </div>
       ))}
-      {!items.length && <p>Conversation unavailable.</p>}
+      {!items.length && <p>{word("Conversation unavailable.")}</p>}
     </div>
   );
 }
 const labels: Record<string, string[]> = {
+  Messages: ["Messages", "संदेश", "Messages", "செய்திகள்"],
+  "Rescue assistant": [
+    "Rescue assistant",
+    "डिलीवरी सहायक",
+    "Delivery sahayak",
+    "விநியோக உதவியாளர்",
+  ],
+  "Support agent": [
+    "Support agent",
+    "सहायता अधिकारी",
+    "Support agent",
+    "ஆதரவு முகவர்",
+  ],
+  You: ["You", "आप", "Aap", "நீங்கள்"],
+  "Conversation unavailable.": [
+    "Conversation unavailable.",
+    "बातचीत उपलब्ध नहीं है।",
+    "Chat uplabdh nahi hai.",
+    "உரையாடல் கிடைக்கவில்லை.",
+  ],
+  simulated: [
+    "Simulated delivery",
+    "डेमो डिलीवरी",
+    "Demo delivery",
+    "மாதிரி விநியோகம்",
+  ],
+  support: [
+    "Delivery support",
+    "डिलीवरी सहायता",
+    "Delivery madad",
+    "விநியோக உதவி",
+  ],
+  web: ["Web chat", "वेब चैट", "Web chat", "இணைய உரையாடல்"],
+  resolved: ["Resolved", "हल हुआ", "Hal ho gaya", "தீர்வு கிடைத்தது"],
+  closed: ["Closed", "बंद", "Band", "முடிந்தது"],
+  opted_out: ["Opted out", "संदेश बंद", "Messages band", "செய்திகள் நிறுத்தப்பட்டன"],
+  payment_pending: [
+    "Payment pending",
+    "भुगतान लंबित है",
+    "Payment baaki hai",
+    "கட்டணம் நிலுவையில் உள்ளது",
+  ],
+  processing: [
+    "Processing",
+    "जाँच जारी है",
+    "Check kar rahe hain",
+    "சரிபார்க்கிறோம்",
+  ],
   safe: [
     "Never share an OTP or UPI PIN.",
     "OTP या UPI PIN साझा न करें।",
@@ -297,7 +354,7 @@ export function Chat({
           <div className="grow">
             <h3>{c.brand}</h3>
             <small>
-              {c.demo ? "Simulated delivery" : "Delivery support"} · Web chat
+              {l(c.demo ? "simulated" : "support")} · {l("web")}
             </small>
           </div>
           <select
@@ -321,21 +378,21 @@ export function Chat({
             {c.mode.replaceAll("_", " ")} · {money(c.amount)}
           </span>
         </div>
-        <Messages items={c.messages} />
+        <Messages items={c.messages} language={c.lang} />
         {error && (
           <p className="error" role="alert">
             {error}
           </p>
         )}
         {busy && (
-          <div className="typing" aria-label="Processing">
+          <div className="typing" role="status" aria-label={l("processing")}>
             •••
           </div>
         )}
         {finished ? (
           <div className="closure">
             <ShieldCheck size={18} />
-            {states[c.state]}
+            {labels[c.state] ? l(c.state) : states[c.state]}
             {c.outcome === "address" && allowed.includes("reattempt") && (
               <button
                 className="btn"

@@ -112,7 +112,11 @@ def queue(s, c, proposal):
     )
     s.add(a)
     enqueue(s, "dispatch", a.id)
-    c.pending = ""
+    c.pending = (
+        cfg.seal({"followup": proposal["followup"]})
+        if proposal.get("followup") and a.kind == "address"
+        else ""
+    )
     if not c.stopped:
         c.state = "pending"
     c.summary = "Requested " + a.kind
@@ -183,6 +187,8 @@ def turn(
             c.resolved = 0
         else:
             return
+    if not choice and (switch := nlp.requested_language(text)):
+        choice, lang = "language", switch
     if choice == "language":
         if lang in langs and c.state not in BUSY + ("human",):
             c.lang = lang
@@ -190,7 +196,10 @@ def turn(
             if c.state == "confirmation":
                 note(s, c, say(c, p["kind"], value=display(c, p["data"])))
             else:
-                note(s, c, say(c, "wait"))
+                key = {"date": "date", "slot": "slot", "address": "address_form"}.get(
+                    c.state, "wait"
+                )
+                note(s, c, say(c, key))
             audit(s, c, "Language · " + lang)
         return
     if c.state in BUSY:
@@ -284,6 +293,24 @@ def turn(
         c.outcome = kind
         return answer(kind, "closed")
     if kind == "multi":
+        schedule = nlp.parse_date(t)
+        slot = nlp.parse_slot(t)
+        if (
+            "address" in allowed
+            and "reattempt" in allowed
+            and schedule in tms.days()
+            and slot in tms.SLOTS
+            and re.search("address|पता|முகவரி", t)
+            and not re.search(
+                "cancel|return|refuse|reject|wapas|वापस|திருப்பி|pay|upi|online|prepaid|ऑनलाइन|ஆன்லைனில்|not|don't|nahi|नहीं|வேண்டாம்",
+                t,
+            )
+        ):
+            return answer(
+                "address_first",
+                "address",
+                dict(kind="address", data={}, followup=dict(date=schedule, slot=slot)),
+            )
         return unclear("multi")
     if kind in ("unsafe", "no_promise", "redirect"):
         return answer(kind)
@@ -321,6 +348,7 @@ def turn(
             s, c, kind, {"date": day, "slot": slot, "note": "Customer confirmed"}
         )
     if kind == "address":
+        followup = p.get("followup") if p.get("kind") == "address" else None
         data = (
             {
                 k: fields.get(k, "").strip()
@@ -329,7 +357,7 @@ def turn(
             if fields
             else nlp.address(text, data, c.city)
         )
-        draft = {"kind": kind, "data": data}
+        draft = {"kind": kind, "data": data, "followup": followup}
         if not valid_address(data):
             return answer("address_form", "address", draft)
         try:
@@ -343,7 +371,10 @@ def turn(
             if c.unclear >= 3:
                 return transfer(s, c, "Address needs review")
             return answer("pin", "address", draft)
-        return confirm(s, c, kind, data)
+        confirm(s, c, kind, data)
+        if followup:
+            c.pending = cfg.seal(dict(cfg.unseal(c.pending), followup=followup))
+        return
     if kind == "payment-mode":
         if c.mode != "COD" or c.amount <= 0:
             return answer("payment_unavailable")

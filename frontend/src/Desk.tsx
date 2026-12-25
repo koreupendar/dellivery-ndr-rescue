@@ -304,6 +304,17 @@ export function Drawer({
     [err, warn] = useState(""),
     [busy, wait] = useState(false),
     [copied, copy] = useState(false);
+  const [draft, suggest] = useState<{
+    available: boolean;
+    model: string;
+    summary: string;
+    reply: string;
+    version: number;
+    sentiment: string;
+    day: string;
+    slot: string;
+  }>();
+  const [draftBusy, drafting] = useState(false);
   const ref = useRef<HTMLDialogElement>(null);
   const path = "/api/cases/" + id;
   useEffect(() => {
@@ -433,6 +444,67 @@ export function Drawer({
                   )}
                 </div>
                 <Messages items={c.messages} staff />
+                {open(c) && !["pending", "uncertain"].includes(c.state) && (
+                  <section className="summary">
+                    <div className="title">
+                      <h3>AI assistance</h3>
+                      <button
+                        className="btn"
+                        disabled={draftBusy}
+                        onClick={async () => {
+                          drafting(true);
+                          warn("");
+                          try {
+                            const v = await api<NonNullable<typeof draft>>(
+                              path + "/coach",
+                              token,
+                              {},
+                            );
+                            suggest(v);
+                            if (!v.available)
+                              warn(
+                                "AI unavailable or daily limit reached. You can still reply manually.",
+                              );
+                            reload();
+                          } catch (e) {
+                            warn((e as Error).message);
+                          } finally {
+                            drafting(false);
+                          }
+                        }}
+                      >
+                        {draftBusy ? "Preparing…" : "Suggest reply"}
+                      </button>
+                    </div>
+                    {draft?.available && draft.version === c.version ? (
+                      <div aria-live="polite">
+                        <p>{draft.summary}</p>
+                        <p>
+                          {draft.model} · {draft.sentiment}
+                          {draft.day !== "unknown" ? " · " + draft.day : ""}
+                          {draft.slot !== "unknown" ? " · " + draft.slot : ""}
+                        </p>
+                        <p>
+                          <strong>Draft for review</strong> · {draft.reply}
+                        </p>
+                        {c.mine && (
+                          <button
+                            className="btn"
+                            disabled={!!text}
+                            onClick={() => write(draft.reply)}
+                          >
+                            Copy to reply box
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      <p>
+                        Uses filtered delivery terms and case status. Review any
+                        suggestion before sending.
+                      </p>
+                    )}
+                  </section>
+                )}
                 {c.mine && (
                   <form
                     className="composer"

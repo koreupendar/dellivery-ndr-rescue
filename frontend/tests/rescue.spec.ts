@@ -97,7 +97,7 @@ test("language, handoff and STOP", async ({ page }) => {
   await expect(page.getByText(/बॉट रुका है/)).toBeVisible();
   await page.getByLabel("Message", { exact: true }).fill("STOP");
   await button(page, "Send message");
-  await expect(page.locator(".closure")).toContainText("Opted out");
+  await expect(page.locator(".closure")).toContainText("संदेश बंद");
 });
 
 test("expired customer link clears session", async ({ page }) => {

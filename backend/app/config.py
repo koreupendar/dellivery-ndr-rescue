@@ -54,9 +54,15 @@ if not SECRET:
         SECRET = secrets.token_urlsafe(32)
     else:
         raise RuntimeError("Generate APP_SECRET first. See README.")
-cipher = Fernet(
-    base64.urlsafe_b64encode(hashlib.sha256(("db:" + SECRET).encode()).digest())
-)
+
+
+def field_cipher(secret):
+    return Fernet(
+        base64.urlsafe_b64encode(hashlib.sha256(("db:" + secret).encode()).digest())
+    )
+
+
+cipher = field_cipher(SECRET)
 
 
 def seal(data):
