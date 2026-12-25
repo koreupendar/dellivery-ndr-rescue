@@ -16,6 +16,8 @@ for path in [Path(".env"), Path(".local/dbpw"), *Path(".local").glob("*-access.t
                 b"GEMINI_MODEL",
                 b"GROQ_MODEL",
                 b"OPENAI_MODEL",
+                b"OPENROUTER_MODEL",
+                b"OPENROUTER_BASE_URL",
                 b"LLM_PROFILES",
             }:
                 continue

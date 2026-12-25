@@ -138,6 +138,47 @@ export const ago = (at: number) => {
 export const money = (v: number) => "₹" + v.toLocaleString("en-IN");
 export const dateKey = (ms: number) =>
   new Date(ms + 19800000).toISOString().slice(0, 10);
+export function shipmentStats(rows: Row[]) {
+  const latest = new Map<string, Row>();
+  const contacted = new Set<string>();
+  for (const row of rows) {
+    const id = JSON.stringify([row.brand_id, row.awb]);
+    const prev = latest.get(id);
+    if (
+      !prev ||
+      row.failed > prev.failed ||
+      (row.failed === prev.failed && row.attempt > prev.attempt)
+    )
+      latest.set(id, row);
+    if (row.responded) contacted.add(id);
+  }
+  const rescued = [...latest.values()].filter(
+    (x) =>
+      x.state === "resolved" && ["address", "reattempt"].includes(x.outcome),
+  ).length;
+  return {
+    total: latest.size,
+    contacted: contacted.size,
+    rescued,
+    rate: latest.size ? (100 * rescued) / latest.size : null,
+  };
+}
+
+export function costPerRescue(spend: string, confirmed: string, total: number) {
+  const n = Number(confirmed),
+    amount = Number(spend);
+  if (
+    !spend.trim() ||
+    !Number.isFinite(amount) ||
+    amount < 0 ||
+    !Number.isInteger(n) ||
+    n <= 0 ||
+    n > total
+  )
+    return null;
+  return amount / n;
+}
+
 export function getStats(rows: Row[]) {
   const resolved = rows.filter((x) => x.resolved > 0 && x.state === "resolved");
   const mins = resolved

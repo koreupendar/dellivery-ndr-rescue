@@ -4,7 +4,7 @@ Do not send passwords, API keys or one-time codes in chat. Use private service s
 
 | ID | Priority | Service and action | State | Dependency and verification |
 |---|---|---|---|---|
-| A1 | Critical | Compare participant-only FDE Build requirements and deadline | Pending | Open [India AI Open](https://acciojob.com/aiopen) and share the challenge text or PDF. Check against REQUIREMENTS_TRACEABILITY.md. |
+| A1 | Critical | Check competition dates | Pending | The supplied brief has been reviewed. Compare its unlock time with repository creation and confirm the deadline in [India AI Open](https://acciojob.com/aiopen). |
 | A2 | Critical | Public repository and free deployment | Verified | Owner approved release and scoped Railway variables. GitHub, Vercel, Supabase and Railway checks passed. |
 | A3 | High | Approve a provider for live AI assessment | Verified | Free Gemini key configured privately. See LLM_EVALUATION.md. |
 | A4 | Critical | Review and submit | Pending | Owner checks the private contest form, demo, links and code, then submits manually. |
@@ -15,7 +15,7 @@ Do not send passwords, API keys or one-time codes in chat. Use private service s
 ## USER ACTION REQUIRED
 
 **A1 and A4 · AccioJob · Critical**  
-Only the participant can verify private rules and submit. Open the official portal, select Round 2 and compare the requirements and final date with the worksheet. Allow 5–10 minutes using participant access. No payment is required for this review. Save confirmation privately after submitting. The running app is available for review meanwhile.
+Confirm the dates in Round 2 and review the submission worksheet. Allow 5–10 minutes using participant access. No payment is required for this review. Save confirmation privately after submitting. The running app is available for review meanwhile.
 
 **A6 · Hosting · High**  
 Use [Railway](https://railway.com/) workspace access to inspect usage before trial expiry. Allow 10 minutes. No paid upgrade is included. Confirm a staff login, a realtime update and healthy worker before relying on the service for extended judging. The private sandbox judge code and the guest demo work separately.

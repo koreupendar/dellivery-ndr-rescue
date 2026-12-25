@@ -477,6 +477,29 @@ def brand(bid: str, v: Options, u=user):
         return b.settings
 
 
+def shipment_history(s, c):
+    scope = (Case.tenant == c.tenant, Case.brand == c.brand, Case.awb == c.awb)
+    events = [
+        dict(
+            at=failed,
+            event=f"Attempt {attempt} · Delivery failed · {reason.replace('_', ' ').title()}",
+        )
+        for failed, attempt, reason in s.execute(
+            select(Case.failed, Case.attempt, Case.reason).where(*scope)
+        )
+    ]
+    events.extend(
+        dict(at=at, event=f"Attempt {attempt} · {event}")
+        for at, attempt, event in s.execute(
+            select(Audit.at, Case.attempt, Audit.event)
+            .join(Case, Audit.case_id == Case.id)
+            .where(*scope)
+            .order_by(Audit.id)
+        )
+    )
+    return sorted(events, key=lambda item: item["at"])
+
+
 def detail(s, c, u):
     auth.allowed(u, c)
     b = s.get(Brand, c.brand)
@@ -535,12 +558,7 @@ def detail(s, c, u):
                     .where(Action.case_id == c.id)
                 )
             ],
-            history=[
-                dict(at=a.at, event=a.event)
-                for a in s.scalars(
-                    select(Audit).filter_by(case_id=c.id).order_by(Audit.id)
-                )
-            ],
+            history=shipment_history(s, c) if u["role"] != "brand" else [],
         )
         if u["role"] == "brand":
             result.update(messages=[], pending={}, history=[])

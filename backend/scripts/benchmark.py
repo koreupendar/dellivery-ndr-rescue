@@ -129,9 +129,17 @@ def run(provider, model, skip=0):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--provider", choices=["groq", "gemini"], default="gemini")
-    parser.add_argument("--model", default="gemini-3.1-flash-lite")
+    parser.add_argument(
+        "--provider", choices=["groq", "gemini", "openrouter"], default="gemini"
+    )
+    parser.add_argument("--model")
     parser.add_argument("--free-plan-confirmed", action="store_true", required=True)
     parser.add_argument("--skip", type=int, default=0, choices=range(40))
     args = parser.parse_args()
+    if not args.model:
+        args.model = config.get(args.provider.upper() + "_MODEL") or (
+            "gemini-3.1-flash-lite" if args.provider == "gemini" else ""
+        )
+    if not args.model:
+        parser.error("Specify --model or configure the provider model")
     print(json.dumps(run(args.provider, args.model, args.skip)))

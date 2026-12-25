@@ -44,6 +44,9 @@ def minimize(t):
     return [w for w in re.split(r"[\s.!?,।]+", t) if w in WORDS][:32]
 
 
+OPENROUTER_URL = "https://openrouter.ai/api/v1"
+
+
 def call(provider, model, content):
     key = cfg.get(provider.upper() + "_API_KEY")
     if provider == "gemini":
@@ -65,13 +68,34 @@ def call(provider, model, content):
                 },
             )
             return r.text, r.usage_metadata.total_token_count
-    if provider == "openai":
+    options = {}
+    params = {"max_completion_tokens": 512}
+    if provider in {"openai", "openrouter"}:
         from openai import OpenAI as Client
+
+        if provider == "openrouter":
+            base = cfg.get("OPENROUTER_BASE_URL", OPENROUTER_URL).rstrip("/")
+            if base != OPENROUTER_URL or not re.fullmatch(
+                r"[\w.-]+/[\w.-]+:free", model
+            ):
+                raise ValueError("Expected the OpenRouter API and a free model")
+            if not key:
+                raise ValueError("Missing OpenRouter key")
+            options["base_url"] = base
+            params = {
+                "max_tokens": 512,
+                "extra_body": {"provider": {"data_collection": "deny"}},
+            }
     elif provider == "groq":
         from groq import Groq as Client
     else:
         raise ValueError("provider")
-    with Client(api_key=key, timeout=6, max_retries=0) as client:
+    with Client(
+        api_key=key,
+        timeout=12 if provider == "openrouter" else 6,
+        max_retries=0,
+        **options,
+    ) as client:
         r = client.chat.completions.create(
             model=model,
             messages=[
@@ -79,7 +103,7 @@ def call(provider, model, content):
                 {"role": "user", "content": content},
             ],
             temperature=0,
-            max_completion_tokens=512,
+            **params,
             **(
                 {"reasoning_effort": "low", "reasoning_format": "hidden"}
                 if provider == "groq" and model.startswith("openai/gpt-oss")
@@ -120,8 +144,9 @@ def route(s, c, t):
     for provider in cfg.get("LLM_APPROVED").split(","):
         profile = profiles.get(provider)
         if (
-            provider not in {"groq", "gemini", "openai"}
+            provider not in {"groq", "gemini", "openai", "openrouter"}
             or not profile
+            or (provider == "openrouter" and not profile.get("model"))
             or profile.get("model", cfg.get(provider.upper() + "_MODEL"))
             != cfg.get(provider.upper() + "_MODEL")
             or not cfg.get(provider.upper() + "_API_KEY")
@@ -136,7 +161,7 @@ def route(s, c, t):
             continue
         price = float(profile["max_call_usd"])
         if not (0 <= price <= budget) or (
-            provider in {"gemini", "groq"} and price != 0
+            provider in {"gemini", "groq", "openrouter"} and price != 0
         ):
             continue
         recent = s.scalars(
@@ -177,7 +202,7 @@ def route(s, c, t):
             or max(spent or 0, sum(x[1] for x in history)) + price > budget
         ):
             break
-        if provider in {"groq", "gemini"}:
+        if provider in {"groq", "gemini", "openrouter"}:
             rate = s.scalar(
                 select(func.count(Usage.id)).where(
                     Usage.provider == provider, Usage.at >= now() - 60

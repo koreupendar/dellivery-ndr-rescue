@@ -11,6 +11,8 @@ import {
   api,
   Row,
   getStats,
+  shipmentStats,
+  costPerRescue,
   group,
   reason,
   dateKey,
@@ -299,11 +301,21 @@ export function Analytics({
 }: Props & { desk: Desk; token: string; reload: () => void }) {
   const [result, report] = useState("");
   const s = getStats(rows);
+  const shipments = shipmentStats(rows);
+  const [spend, setSpend] = useState("");
+  const [confirmed, setConfirmed] = useState("");
+  const cost = costPerRescue(spend, confirmed, shipments.total);
   return (
     <>
       <Charts rows={rows} n={n} />
       <div className="analytics">
         {[
+          ["Contacted · replied", shipments.contacted],
+          ["Resolved cases", s.resolved],
+          [
+            "Rescued · action proxy",
+            shipments.rate === null ? "—" : shipments.rate.toFixed(1) + "%",
+          ],
           [
             "Chats started within 30 min",
             rows.filter((x) => x.created - x.failed <= 1800).length,
@@ -394,17 +406,51 @@ export function Analytics({
       <section className="panel pad">
         <h3>Cost and measurement</h3>
         <p>
-          The {s.actions} address and scheduling actions are intermediate
-          results. At ₹150–200 per return, the most freight at stake for this
-          group is ₹{(s.actions * 200).toLocaleString("en-IN")}. Final delivery
-          and avoided returns are unverified. Savings and cost per confirmed
-          rescue are unknown.
+          {shipments.rescued} of {shipments.total} shipments had an address
+          correction or reattempt verified on their latest case in this period.
+          This proxy excludes returns and pending payments. Contacted counts
+          unique shipments with a customer reply. The sandbox cannot verify
+          final delivery or avoided returns.
         </p>
         <p>
           Time to resolution runs from failed attempt to verified action,
           including returns. Starting a chat does not prove customer reach. All
           dates use IST.
         </p>
+        <h3>Cost per confirmed rescue</h3>
+        <p>
+          Use independently verified outcomes and total costs for the selected
+          period. These inputs stay in this tab.
+        </p>
+        <div className="flex flex-wrap items-end gap-4">
+          <label>
+            Cost (₹)
+            <input
+              className="block rounded border p-2"
+              type="number"
+              min="0"
+              step="0.01"
+              value={spend}
+              onChange={(e) => setSpend(e.target.value)}
+            />
+          </label>
+          <label>
+            Confirmed rescues
+            <input
+              className="block rounded border p-2"
+              type="number"
+              min="1"
+              max={shipments.total}
+              value={confirmed}
+              onChange={(e) => setConfirmed(e.target.value)}
+            />
+          </label>
+          <output className="py-2">
+            {cost === null
+              ? "Awaiting valid figures"
+              : "₹" + cost.toFixed(2) + " per rescue"}
+          </output>
+        </div>
         {desk.role === "admin" && (
           <>
             <h3>Failed background jobs</h3>

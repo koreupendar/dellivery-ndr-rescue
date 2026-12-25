@@ -9,7 +9,7 @@ When a courier cannot complete a delivery, a delayed call can leave the customer
 1. Select **Explore demo**. No login is needed. A hosted demo uses a separate temporary workspace with 48 simulated cases.
 2. Open the first waiting shipment, then **Customer chat**. Pick **Reschedule** and an offered day and slot, or type a request in English, Hindi, Hinglish or Tamil. The assistant asks for confirmation.
 3. Try a different case for a corrected address, a prepaid request or a return. Ask for support, go back to the desk and select **Take over**. STOP cancels follow-up.
-4. Use **Analytics** for outcome and language counts. **Brands** controls the demo's appearance, languages, workflow availability and escalation preferences.
+4. Use **Analytics** for customer contact, resolved cases, an action-based rescue percentage, elapsed time and a ₹ cost calculator. **Brands** controls the demo's appearance, languages, workflow availability and escalation preferences.
 
 **Judge access** requires the private code supplied outside this repository. This role sees the real TMS sandbox feed. Confirming changes there modifies the sandbox. Staff email login requires a separately provisioned Supabase Auth account. Keep customer links and access codes private.
 
@@ -60,7 +60,7 @@ Only against your own disposable TMS sandbox, set TMS_API_KEY privately and run 
 ## Scope and limitations
 
 * React, Vite, TypeScript and Tailwind power the web experience. FastAPI, SQLAlchemy, Alembic, PostgreSQL and HTTPX manage the carrier workflow.
-* State, templates and local interpretation drive the deployed chat. Gemini 3.1 Flash-Lite can suggest an intent and sentiment for ambiguous delivery requests using a restricted vocabulary. Try **Explore demo → Analytics → Run example** for a fixed synthetic check. OpenAI and Groq remain disabled. See [AI disclosure](docs/AI_USAGE_LOG.md) and [evaluation](docs/LLM_EVALUATION.md).
+* State, templates and local interpretation drive the deployed chat. Gemini 3.1 Flash-Lite can suggest an intent and sentiment for ambiguous delivery requests using a restricted vocabulary. Try **Explore demo → Analytics → Run example** for a fixed synthetic check. OpenAI, Groq and OpenRouter remain disabled. OpenRouter supports opt-in free models through the OpenAI-compatible SDK. See [AI disclosure](docs/AI_USAGE_LOG.md) and [evaluation](docs/LLM_EVALUATION.md).
 * The chat models a customer channel in the browser. It does not send WhatsApp messages or calls. A payment-link request stays pending. Returned parcels are resolved separately from recoveries. No final delivery or savings are inferred.
 * The client and server run on free or trial resources. Public availability for the full judging period is unconfirmed.
 

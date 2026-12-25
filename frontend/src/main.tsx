@@ -503,6 +503,7 @@ function Workspace({ token, exit }: { token: string; exit: () => void }) {
           )}
           {index === 3 && (
             <Analytics
+              key={n}
               token={token}
               reload={reload}
               desk={desk}

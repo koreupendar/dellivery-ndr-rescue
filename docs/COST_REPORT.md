@@ -7,3 +7,7 @@ The [Railway plan guide](https://docs.railway.com/pricing/free-plan) describes a
 The project owner confirmed a free-only Gemini project. The deployed API limits model calls to 20 per rolling day, including at most two demo previews, with a USD 0 allocation. Standalone benchmark runs are separate. The application cannot inspect or enforce provider-side billing settings. Reservations are not invoices. Check provider-specific price and privacy terms before choosing a model. There is no automatic paid fallback.
 
 Freight at risk uses the client's ₹150–200 per return. A schedule, correction or prepaid request is insufficient evidence of a successful delivery. Cost per rescued shipment and realized savings remain unknown. When delivery outcomes are available, divide attributable costs by verified incremental recoveries against a mature comparison cohort and compare with the ₹10 discussion point.
+
+## Calculator
+
+In Analytics, choose the date range and enter the INR cost of that cohort and the independently verified count of incremental rescues. The result is total INR divided by that count. The form rejects zero denominators, negative spend and counts exceeding distinct shipments. It clears on range changes. The sandbox does not populate either input. The action-based rescue percentage is a separate operational measure.

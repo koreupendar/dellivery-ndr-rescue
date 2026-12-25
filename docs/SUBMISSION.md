@@ -18,4 +18,4 @@ The operations desk tracks carrier evidence, retries and staff handoffs. Local r
 
 ## Owner review
 
-Verify the authenticated problem statement, deadline, scoring rules, required AI capabilities, field lengths and access instructions before submitting. Ensure the service can remain funded and reachable through the requested judging period. Confirm every URL from a private session. Only the participant should submit the entry.
+The [official requirements review](REQUIREMENTS_TRACEABILITY.md) covers the supplied brief. Confirm portal unlock time, repository eligibility, deadline, field lengths and access instructions before submitting. Ensure the service can remain funded and reachable through the requested judging period. Confirm every URL from a private session. Only the participant should submit the entry.

@@ -43,6 +43,10 @@ test("overview and queue", async ({ page }) => {
   await expect(page.getByText("Changes saved")).toBeVisible();
   await button(page, "Analytics");
   await expect(page.getByText("Cost and measurement")).toBeVisible();
+  await expect(page.getByText("Rescued · action proxy")).toBeVisible();
+  await page.getByLabel("Cost (₹)").fill("24");
+  await page.getByLabel("Confirmed rescues").fill("3");
+  await expect(page.getByText("₹8.00 per rescue")).toBeVisible();
 });
 test("mobile reschedule and explicit confirmation", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });

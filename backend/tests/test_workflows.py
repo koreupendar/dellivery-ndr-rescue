@@ -178,6 +178,95 @@ def test_lost_write(chat, monkeypatch):
     assert len(calls) == 1
 
 
+def test_eval_lost_reschedule_ack(client, monkeypatch):
+    writes = []
+    day = tms.days()[1]
+
+    class Carrier:
+        def __init__(self, key):
+            assert key == "isolated-test"
+
+        def lookup(self, awb):
+            return dict(
+                awb=awb,
+                ndr_id=uid(),
+                brand="Shop",
+                reason_code="CUSTOMER_NOT_REACHABLE",
+                address={"city": "Delhi"},
+                attempted_at="2026-12-22T04:00:00Z",
+                customer={"preferred_language": "en"},
+                payment_mode="COD",
+                cod_amount=90,
+                attempt_no=1,
+            )
+
+        def shipment(self, awb):
+            if writes:
+                return dict(status="REATTEMPT_SCHEDULED", next_attempt=writes[0])
+            return dict(status="NDR")
+
+        def write(self, awb, kind, data, nonce):
+            assert kind == "reattempt"
+            writes.append(data)
+            raise tms.Failure(503)
+
+    monkeypatch.setattr(tms, "Carrier", Carrier)
+    path = "/api/eval/conversations"
+    created = client.post(
+        path, json={"awb": "UNIT-1", "tms_api_key": "isolated-test"}
+    ).json()
+    assert set(created) == {"conversation_id", "messages"}
+    assert set(created["messages"][0]) == {"text"}
+    url = path + "/" + created["conversation_id"] + "/messages"
+    proposal = client.post(url, json={"text": day + " morning"}).json()
+    assert day in proposal["messages"][0]["text"] and not writes
+    response = client.post(url, json={"text": "yes"})
+    assert response.status_code == 200 and set(response.json()) == {"messages"}
+    assert response.json()["messages"] and writes[0]["slot"] == "morning"
+    assert client.post(url, json={"text": "yes"}).json() == {"messages": []}
+    assert len(writes) == 1
+
+
+def test_history_scoped_by_shipment_brand_and_tenant(chat, client):
+    from app.db import audit, Brand, Tenant
+
+    headers, path, customer, _ = chat
+    with Session.begin() as s:
+        c = s.get(Case, path.split("/")[-1])
+        name = s.get(Brand, c.brand).name
+        other = uid()
+        s.add(Tenant(id=other))
+        s.flush()
+        for tenant, brand, awb, label in [
+            (c.tenant, name, c.awb, "Same shipment"),
+            (c.tenant, name, uid(), "Other shipment"),
+            (c.tenant, "Other", c.awb, "Other brand"),
+            (other, name, c.awb, "Other tenant"),
+        ]:
+            attempt = engine.ingest(
+                s,
+                tenant,
+                dict(
+                    awb=awb,
+                    ndr_id=uid(),
+                    brand=brand,
+                    reason_code="ADDRESS_ISSUE",
+                    address={"city": "Delhi"},
+                    attempted_at="2026-12-22T04:00:00Z",
+                    customer={"preferred_language": "en"},
+                    payment_mode="COD",
+                    cod_amount=90,
+                    attempt_no=2,
+                ),
+            )
+            audit(s, attempt, label)
+    history = client.get(path, headers=headers).json()["history"]
+    assert any("Same shipment" in item["event"] for item in history)
+    assert all("Other" not in item["event"] for item in history)
+    assert [x["at"] for x in history] == sorted(x["at"] for x in history)
+    assert "history" not in client.get(path, headers=customer).json()
+
+
 def test_duplicate_event(client):
     row = dict(
         awb="test",

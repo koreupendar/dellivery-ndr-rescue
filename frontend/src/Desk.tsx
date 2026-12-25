@@ -471,16 +471,19 @@ export function Drawer({
                 </p>
               )}
               <h3>Shipment timeline</h3>
-              <div className="event">
-                <span>{clock(c.failed)}</span> Delivery failed ·{" "}
-                {reason[c.reason] || c.reason}
-              </div>
+              {!c.history.length && (
+                <div className="event">
+                  <span>{clock(c.failed)}</span> Delivery failed ·{" "}
+                  {reason[c.reason] || c.reason}
+                </div>
+              )}
               {c.history.map((h, i) => (
                 <div key={i} className="event">
                   <span>{clock(h.at)}</span>
                   {h.event}
                 </div>
               ))}
+              {!!c.actions.length && <h3>Carrier actions for this case</h3>}
               {c.actions.map((a, i) => (
                 <div className="event" key={i}>
                   <span>{clock(a.at)}</span>

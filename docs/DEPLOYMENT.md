@@ -15,3 +15,9 @@ Rollback uses the previously successful Railway commit and Vercel deployment. Ch
 ## Gemini
 
 The private service variables are GEMINI_API_KEY, GEMINI_MODEL, LLM_APPROVED, LLM_DAILY_CALLS, LLM_DAILY_USD and LLM_PROFILES. This sandbox uses gemini-3.1-flash-lite, gemini as the only approved provider, 20 calls and a USD 0 allocation. Use a measured per-language profile matching the configured model. Review [evaluation](LLM_EVALUATION.md) before changes. Do not expose credentials with a VITE prefix. To disable inference, set the call cap to zero and redeploy.
+
+## Optional OpenRouter integration
+
+Set OPENROUTER_API_KEY in the ignored root .env file. The template uses google/gemma-4-31b-it:free and https://openrouter.ai/api/v1. The adapter accepts only this API host, models ending in :free and a zero-cost profile. It requests providers that deny data collection. If no compatible route is available, local clarification remains active.
+
+For an authorized synthetic evaluation, run python -m scripts.benchmark --provider openrouter --free-plan-confirmed from backend. Check the [model](https://openrouter.ai/google/gemma-4-31b-it:free) and [provider routing options](https://openrouter.ai/docs/features/provider-routing) first. To opt in, merge the measured model-specific profile into LLM_PROFILES and add openrouter to LLM_APPROVED. Never use a different model’s scores. A local key alone does not change live traffic.

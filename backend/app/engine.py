@@ -168,6 +168,7 @@ def turn(
     allowed = b.settings.get("actions", ACTIONS)
     langs = b.settings.get("languages", LANG)
     if nlp.stop(text):
+        c.responded = True
         return stop_case(s, c)
     if c.state in TERMINAL:
         if (

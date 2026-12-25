@@ -1,3 +1,9 @@
+# Official brief verification
+
+The current local release passed 52 backend tests, six frontend unit checks and seven Chromium journeys. The evaluator test for a lost write response uses a synthetic TMS that applies the slot and raises a 503. Read-back confirms it. A repeated affirmative message produces no second booking. The timeline test separates brand, shipment and tenant while retaining prior attempts. OpenRouter tests use a simulated SDK transport with a dummy credential. No live OpenRouter performance claim is made.
+
+The latest offline replay matched 300 outcomes and 359 extracted fields with no model calls. The desk tests cover deduplication, which cases count toward the rescue proxy and valid denominators for INR costs. No hidden cases or official points were measured.
+
 # Verification update · 25 December 2026
 
 * Backend passed 47 tests, frontend passed five unit checks and seven Chromium journeys passed locally and on Vercel. New cases cover the Hindi handoff, PNG logo upload and expired-link cleanup.

@@ -25,3 +25,9 @@
 **Why exclude an alternate recipient?** The brief excludes it. It would require consent, identity and address safeguards outside this pilot.
 
 **How would you measure first-week success?** Start with read-only shadow comparisons. Review opt-outs, duplicates and language-specific errors daily. Then enable one supervised brand. Track real contact, reattempt delivery and RTO on mature cohorts before calculating savings.
+
+## Role-play with operations
+
+“I understand the courier arrived at the wrong time. I’ll pause automation on this case and check the slot the customer approved, the time in India, the exact booking the carrier accepted and any later changes. I’ll show you where the records diverge. Before trying another booking, I’ll confirm the existing one with dispatch and ask the customer which available slot works. If multiple shipments are affected, we’ll pause that workflow and review the affected cohort.”
+
+For week one, track unique customers reached through replies, time to first contact, handoffs, missed reminders, wrong slots, duplicate writes and messages after opt-out. Compare reattempt success and RTO rates only for mature shipments against comparable manual cases. Review the rates by language and failure reason before expanding.
