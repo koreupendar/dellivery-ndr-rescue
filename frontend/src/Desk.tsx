@@ -283,6 +283,7 @@ export function Queue({
 }
 
 export function Drawer({
+  revision,
   id,
   token,
   close,
@@ -293,6 +294,7 @@ export function Drawer({
   id: string;
   token: string;
   close: () => void;
+  revision: number;
   preview: (t: string) => void;
   role: string;
   reload: () => void;
@@ -313,7 +315,7 @@ export function Drawer({
         })
         .catch((e) => warn(e.message));
     get();
-    ref.current?.showModal();
+    if (!ref.current?.open) ref.current?.showModal();
     const interval = setInterval(() => {
       if (!document.hidden) get();
     }, 7000);
@@ -321,7 +323,7 @@ export function Drawer({
       live = false;
       clearInterval(interval);
     };
-  }, [path, token]);
+  }, [path, token, revision]);
   async function act(action: string) {
     if (!c) return;
     wait(true);

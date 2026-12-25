@@ -1,11 +1,20 @@
 import { createClient } from "@supabase/supabase-js";
-export const supa = import.meta.env.VITE_SUPABASE_URL
-  ? createClient(
-      import.meta.env.VITE_SUPABASE_URL,
-      import.meta.env.VITE_SUPABASE_ANON_KEY,
-      { auth: { persistSession: false, autoRefreshToken: true } },
-    )
-  : null;
+export const supa =
+  typeof window !== "undefined" && import.meta.env.VITE_SUPABASE_URL
+    ? createClient(
+        import.meta.env.VITE_SUPABASE_URL,
+        import.meta.env.VITE_SUPABASE_ANON_KEY,
+        {
+          auth: {
+            persistSession: true,
+            storage: window.sessionStorage,
+            storageKey: "rescue-staff",
+            detectSessionInUrl: false,
+            autoRefreshToken: true,
+          },
+        },
+      )
+    : null;
 export const root = import.meta.env.VITE_API_URL || "";
 export type Settings = {
   name: string;

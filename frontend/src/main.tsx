@@ -25,6 +25,7 @@ import "@fontsource-variable/inter";
 import "./style.css";
 import "./mobile.css";
 import { Desk, api, supa, Row, reason, states, dateKey } from "./api";
+import { watchDesk } from "./realtime";
 import { Cards, Charts, Analytics } from "./Overview";
 import { Queue, Brands, Drawer } from "./Desk";
 import { Chat } from "./Chat";
@@ -266,37 +267,22 @@ function Workspace({ token, exit }: { token: string; exit: () => void }) {
     return () => clearInterval(timer);
   }, [reload]);
   const tenant = desk?.tenant;
+  const [feed, status] = useState("Polling");
+  const [revision, refreshCase] = useState(0);
   useEffect(() => {
+    status("Polling");
     if (
       !supa ||
       !tenant ||
-      tenant.startsWith("demo-") ||
       desk?.demo ||
-      desk?.role === "brand"
+      !["admin", "agent"].includes(desk?.role || "")
     )
       return;
-    let timer: ReturnType<typeof setTimeout>;
-    const ch = supa
-      .channel("desk-" + tenant)
-      .on(
-        "postgres_changes",
-        {
-          event: "INSERT",
-          schema: "public",
-          table: "rescue_signals",
-          filter: "tenant=eq." + tenant,
-        },
-        () => {
-          clearTimeout(timer);
-          timer = setTimeout(reload, 600);
-        },
-      )
-      .subscribe();
-    return () => {
-      clearTimeout(timer);
-      supa?.removeChannel(ch);
-    };
-  }, [tenant, desk?.demo, desk?.role, reload]);
+    return watchDesk(supa, tenant, token, status, () => {
+      refreshCase((v) => v + 1);
+      void reload();
+    });
+  }, [tenant, desk?.demo, desk?.role, token, reload]);
   if (!desk)
     return (
       <div className="center">
@@ -418,7 +404,11 @@ function Workspace({ token, exit }: { token: string; exit: () => void }) {
           <div className="inline right">
             <span className="live">
               <i />
-              {desk.demo ? "Demo data" : "Live sandbox"}
+              {desk.demo
+                ? "Demo data"
+                : feed === "Polling"
+                  ? "Live sandbox"
+                  : feed}
             </span>
             <button
               title="Refresh"
@@ -520,6 +510,7 @@ function Workspace({ token, exit }: { token: string; exit: () => void }) {
       {selected && (
         <Drawer
           id={selected}
+          revision={revision}
           token={token}
           role={desk.role}
           close={() => {
@@ -548,7 +539,13 @@ function App() {
   }
   useEffect(() => {
     const handler = supa?.auth.onAuthStateChange((event, s) => {
-      if (event === "TOKEN_REFRESHED" && s) enter(s.access_token);
+      if (
+        (event === "TOKEN_REFRESHED" || event === "INITIAL_SESSION") &&
+        s &&
+        sessionStorage.getItem("rescue-session")
+      )
+        enter(s.access_token);
+      if (event === "SIGNED_OUT") enter("");
     });
     return () => handler?.data.subscription.unsubscribe();
   }, []);

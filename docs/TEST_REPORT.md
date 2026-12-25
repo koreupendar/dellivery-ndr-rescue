@@ -32,4 +32,10 @@ The public evaluation route received a second isolated sandbox key, fetched a fr
 
 One repeated public run with a 35-second per-test limit timed out loading the case drawer. Both health endpoints then returned 200. The complete rerun with a 75-second limit took 45.9 seconds across six journeys, with the address scenario completing in 6.9 seconds. No root cause or uptime guarantee is inferred.
 
-No live external inference, real staff identity login, end-to-end Supabase subscription authorization, sustained load benchmark, real customer contact or verified delivery outcomes were measured. The tests do not establish universal security, financial impact or official judging scores.
+No live external inference, sustained load benchmark, real customer contact or verified delivery outcomes were measured. The tests do not establish universal security, financial impact or official judging scores.
+
+## Staff Realtime follow-up ? 25 December 2026
+
+Five Vitest checks passed including non-staff exclusion, reconnection catch-up, event coalescing and cleanup. Type checking and the Vite build passed. A private agent signed in via Supabase Auth and the live API accepted that session. A subscription without a client-side tenant filter received one pilot signal and zero signals for another test tenant. The deployed browser displayed Realtime connected before and after a reload. A synthetic notification triggered successful refreshes of the desk and open detail within 1.5 seconds in this run. Sign-out returned to the login page. This timing is a single observation, not a service guarantee.
+
+The browser keeps staff sessions in sessionStorage. Only admin and agent sessions subscribe. Notifications contain no conversation text. API polling continues as a fallback. The judge code and demo sessions remain separate.

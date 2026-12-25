@@ -8,8 +8,8 @@ Working baseline from the owner’s master prompt, pilot v1.1, kickoff and the l
 | M2 | Ingest the sandbox feed, reconcile missed webhooks, throttle and retry | backend/app/tms.py, worker.py, engine.ingest | test_feed, test_safety, live feed and hint, 2,004 distinct events | VERIFIED |
 | M3 | Multilingual free-text and guided customer recovery | backend/app/language.py, copybook.py, engine.py, frontend/src/Chat.tsx | Four-language replay, mobile Chromium and Hindi escalation | TESTED |
 | M4 | Confirm only valid actions and write each change once | engine.confirm, engine.queue, worker.dispatch | Five sandbox write types and one public evaluator booking, duplicate key and lost response tests | VERIFIED |
-| M5 | Desk queue, oversight, metrics and intervention | frontend/src/Desk.tsx, Overview.tsx, main.tsx, backend/app/main.py | Hosted demo E2E and real judge queue. Staff realtime validation outstanding | PARTIAL |
-| M6 | Privacy, safe language, STOP, opt-out and access isolation | auth.py, ai.py, engine.py, migrations | Role, invalid token, policy and STOP tests, advisor checks. Real staff roles remain to be verified | PARTIAL |
+| M5 | Desk queue, oversight, metrics and intervention | frontend/src/Desk.tsx, Overview.tsx, main.tsx, backend/app/main.py | Hosted demo E2E and real judge queue. Staff Realtime, reload and cross-tenant filtering verified | VERIFIED |
+| M6 | Privacy, safe language, STOP, opt-out and access isolation | auth.py, ai.py, engine.py, migrations | Role, invalid token, policy and STOP tests, advisor checks. Agent verified, other staff roles untested live | PARTIAL |
 | G1 | Reproducible replay with metrics and evaluation caveats | backend/scripts/replay.py, replay.json, LLM_EVALUATION.md | All 300 offline cases, no remote comparison | PARTIAL |
 | G2 | Brand-aware settings and role restrictions | Options, brand route, Brands editor | Demo browser changed one brand. Monogram replaces uploaded logo | TESTED |
 | E | Two POST routes, supplied-key isolation, verified synchronous outcome | main.evaluate and evaluate_message | Mock key isolation and live synthetic booking. Private rubric comparison outstanding | TESTED |
