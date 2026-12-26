@@ -183,3 +183,30 @@ def test_staff_return_requires_customer(chat, client):
     assert send("yes")["state"] == "resolved"
     result = client.get(path, headers=h).json()
     assert result["outcome"] == "rto" and len(result["actions"]) == 1
+
+
+@pytest.mark.parametrize("kind", ["reattempt", "rto", "address", "payment-mode"])
+def test_agent_approved(chat, client, kind):
+    h, path, customer, send = chat
+    c = client.get(path, headers=h).json()
+    taken = client.post(
+        path + "/control", headers=h, json=dict(action="take", version=c["version"])
+    ).json()
+    assert taken["mine"]
+    send("yes")
+    v = client.get(path, headers=h).json()["version"]
+    fields = {
+        "reattempt": dict(date=tms.days()[1], slot="morning"),
+        "rto": dict(reason="Wrong product"),
+        "address": dict(
+            line1="12 Test Road", landmark="School", city="Delhi", pincode="110001"
+        ),
+        "payment-mode": {},
+    }[kind]
+    data = dict(action="submit_approved", kind=kind, fields=fields, version=v)
+    assert client.post(path + "/control", headers=h, json=data).status_code == 409
+    data["customer_approved"] = True
+    r = client.post(path + "/control", headers=h, json=data)
+    assert r.is_success, r.text
+    assert r.json()["outcome"] == kind
+    assert client.post(path + "/control", headers=h, json=data).status_code == 409

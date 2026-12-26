@@ -63,6 +63,8 @@ The carrier browser exercise requires a built frontend and Chromium. With explic
 
 ## Closing a claimed NDR
 
-After **Take over**, send or clear any draft. Choose **Mark as resolved** only if no carrier change is needed. Confirm to close the ticket and record a timestamp and staff event. The case counts as resolved and is excluded from rescued shipments.
+After **Take over**, send or clear any draft. Select **Mark as resolved**, choose the requested change and complete its fields. For a cancellation choose **Cancel / return order** and the reason. Select **Review resolution** to verify the shipment and details. Edit any mistake before submitting.
 
-For a cancellation, expand **Request a return**, select the reason and choose **Ask customer to confirm**. This hands the decision back to the customer. Only customer confirmation triggers the normal carrier write and verification. Check the timeline for the result. Pending and uncertain carrier actions cannot be closed manually.
+Use **Ask customer to confirm** unless the customer already explicitly approved the exact action and details in this chat. If approval is already recorded in the conversation, check the approval box and select **Confirm and submit**. The agent is responsible for verifying consent. Check the timeline for carrier verification. Online payment conversion remains pending until payment is independently verified.
+
+Use **Close without shipment changes** only for support issues requiring no carrier action. This counts as resolved and is excluded from rescued shipments.

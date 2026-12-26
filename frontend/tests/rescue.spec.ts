@@ -33,8 +33,11 @@ test("overview and queue", async ({ page }) => {
   ).toBeVisible();
   await button(page, "Resume assistant");
   await button(page, "Take over");
-  page.once("dialog", (dialog) => dialog.accept());
+
   await button(page, "Mark as resolved");
+  await page.getByLabel("Resolution action").selectOption("resolve");
+  await button(page, "Review resolution");
+  await button(page, "Confirm resolution");
   await expect(
     page.getByRole("status").filter({ hasText: "Carrier status unchanged" }),
   ).toBeVisible();
@@ -131,8 +134,10 @@ test("staff requests a return and customer confirms", async ({ page }) => {
   await enter(page);
   await button(page, "DL7842913601");
   await button(page, "Take over");
-  await page.getByText(/Customer wants to cancel/).click();
+  await button(page, "Mark as resolved");
+  await page.getByLabel("Resolution action").selectOption("rto");
   await page.getByLabel("Return reason").selectOption("Wrong product");
+  await button(page, "Review resolution");
   await button(page, "Ask customer to confirm");
   await expect(page.getByText(/Awaiting customer confirmation/)).toBeVisible();
   await button(page, "Customer chat");

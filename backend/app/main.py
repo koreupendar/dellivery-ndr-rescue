@@ -225,7 +225,18 @@ class Reply(Input):
 
 
 class Control(Strict):
-    action: Literal["take", "release", "message", "resolve", "request_return"]
+    action: Literal[
+        "take",
+        "release",
+        "message",
+        "resolve",
+        "request_return",
+        "propose",
+        "submit_approved",
+    ]
+    kind: Literal["", "reattempt", "address", "payment-mode", "rto"] = ""
+    fields: dict[str, str] = Field(default_factory=dict)
+    customer_approved: bool = Field(default=False, strict=True)
     text: str = Field(default="", max_length=600)
     version: int
 
@@ -796,6 +807,7 @@ def reply(cid: str, v: Reply, u=user):
 
 @app.post("/api/cases/{cid}/control")
 def control(cid: str, v: Control, u=user):
+    aid = None
     auth.require(u, "admin", "agent")
     with Session.begin() as s:
         c = lock(s, Case, cid)
@@ -809,7 +821,7 @@ def control(cid: str, v: Control, u=user):
             engine.transfer(s, c, "Claimed by desk", u["sub"], c.state != "human")
         elif not t or not t.active or t.owner != u["sub"]:
             raise HTTPException(409, "Claim this case first")
-        elif v.action in ("resolve", "request_return"):
+        elif v.action in ("resolve", "request_return", "propose", "submit_approved"):
             if (
                 c.state != "human"
                 or c.stopped
@@ -824,22 +836,70 @@ def control(cid: str, v: Control, u=user):
             ):
                 raise HTTPException(409, "Review outstanding carrier actions first")
             t.active = False
-            if v.action == "request_return":
-                if "rto" not in s.get(Brand, c.brand).settings.get(
+            if v.action != "resolve":
+                kind = "rto" if v.action == "request_return" else v.kind
+                if not kind or kind not in s.get(Brand, c.brand).settings.get(
                     "actions", engine.ACTIONS
                 ):
-                    raise HTTPException(403, "Returns disabled for this brand")
-                if v.text not in (
-                    "Wrong product",
-                    "Not ordered",
-                    "No longer needed",
-                    "Delivery delay",
-                    "Payment issue",
-                    "Other",
-                ):
-                    raise HTTPException(422, "Choose a return reason")
-                c.summary = "Staff requested return · " + v.text
-                engine.confirm(s, c, "rto", {"reason": v.text})
+                    raise HTTPException(403, "Action unavailable for this brand")
+                data = {k: value.strip() for k, value in v.fields.items()}
+                if kind == "rto":
+                    if v.action == "request_return":
+                        data = {"reason": v.text}
+                    if set(data) != {"reason"} or data["reason"] not in (
+                        "Wrong product",
+                        "Not ordered",
+                        "No longer needed",
+                        "Delivery delay",
+                        "Payment issue",
+                        "Other",
+                    ):
+                        raise HTTPException(422, "Choose a return reason")
+                elif kind == "reattempt":
+                    if (
+                        set(data) != {"date", "slot"}
+                        or data["date"] not in tms.days()
+                        or data["slot"] not in tms.SLOTS
+                    ):
+                        raise HTTPException(
+                            422, "Choose an available delivery day and slot"
+                        )
+                    data["note"] = "Customer confirmed"
+                elif kind == "address":
+                    if (
+                        set(data) != {"line1", "landmark", "city", "pincode"}
+                        or not engine.valid_address(data)
+                        or not re.fullmatch("[1-9][0-9]{5}", data["pincode"])
+                    ):
+                        raise HTTPException(
+                            422, "Check the full address and six-digit pincode"
+                        )
+                    if not tms.get_carrier(s.get(Tenant, c.tenant)).serves(
+                        data["pincode"]
+                    ):
+                        raise HTTPException(422, "This pincode is not serviceable")
+                else:
+                    if c.mode != "COD" or c.amount <= 0 or data:
+                        raise HTTPException(422, "Prepaid conversion unavailable")
+                    data = {"mode": "prepaid"}
+                if v.action == "submit_approved":
+                    if (
+                        not v.customer_approved
+                        or not c.responded
+                        or not s.scalar(
+                            select(Message.id)
+                            .filter_by(case_id=cid, role="customer")
+                            .limit(1)
+                        )
+                    ):
+                        raise HTTPException(409, "Request customer confirmation first")
+                    aid = engine.queue(s, c, dict(kind=kind, data=data, nonce=uid()))
+                    c.summary = "Agent recorded customer approval · " + kind
+                else:
+                    engine.confirm(s, c, kind, data)
+                    c.summary = "Staff requested confirmation · " + kind
+                if kind == "rto":
+                    c.summary += " · " + data["reason"]
             else:
                 c.state = "resolved"
                 c.resolved = now()
@@ -877,7 +937,10 @@ def control(cid: str, v: Control, u=user):
             audit(s, c, "Staff reply", u["sub"])
         c.version += 1
         s.flush()
-        return detail(s, c, u)
+        if not aid:
+            return detail(s, c, u)
+    worker.run_action(aid)
+    return case(cid, u)
 
 
 @app.post("/api/webhook")
