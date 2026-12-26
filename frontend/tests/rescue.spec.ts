@@ -95,8 +95,8 @@ test("language, handoff and STOP", async ({ page }) => {
   await page.getByLabel("Language", { exact: true }).selectOption("hi");
   await button(page, "सहायता लें");
   await expect(page.getByText(/बॉट रुका है/)).toBeVisible();
-  await page.getByLabel("Message", { exact: true }).fill("STOP");
-  await button(page, "Send message");
+  await page.getByRole("textbox", { name: "संदेश", exact: true }).fill("STOP");
+  await button(page, "संदेश भेजें");
   await expect(page.locator(".closure")).toContainText("संदेश बंद");
 });
 

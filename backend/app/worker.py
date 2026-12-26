@@ -281,13 +281,28 @@ def cleanup(s):
     )
 
 
+def heartbeat(s):
+    stamp = now()
+    last = lock(s, Meta, "worker")
+    if last is None:
+        s.add(Meta(id="worker", value=stamp))
+        return
+    if stamp - last.value >= 150:
+        record = s.get(Meta, "worker_gaps")
+        previous = record.value if record else []
+        gaps = [gap for gap in previous if gap[1] >= stamp - 7 * 86400]
+        s.merge(Meta(id="worker_gaps", value=(gaps + [[last.value, stamp]])[-500:]))
+        log.warning("Worker heartbeat resumed after %s seconds", stamp - last.value)
+    last.value = max(stamp, last.value)
+
+
 def loop(stop):
     tick = 0
     while not stop.is_set():
         try:
             if tick % 10 == 0:
                 with Session.begin() as s:
-                    s.merge(Meta(id="worker", value=now()))
+                    heartbeat(s)
                     if tick % 1800 == 0:
                         cleanup(s)
             tick += 1

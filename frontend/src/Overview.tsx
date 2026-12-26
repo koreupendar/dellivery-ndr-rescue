@@ -315,6 +315,9 @@ export function Analytics({
       due: number | null;
     }[];
     worker: boolean;
+    heartbeat_at?: number;
+    gaps?: number;
+    longest_gap?: number;
     at: number;
   }>();
   const [opsError, fail] = useState(false);
@@ -462,6 +465,18 @@ export function Analytics({
             </p>
           ))}
           <h3>Carrier follow-up · Latest 50 exceptions</h3>
+          {!desk.demo && ops.heartbeat_at && (
+            <p>
+              Last worker check-in{" "}
+              {new Date(ops.heartbeat_at * 1000).toLocaleString("en-IN", {
+                timeZone: "Asia/Kolkata",
+              })}{" "}
+              IST. In the last seven days, {ops.gaps ?? 0} recorded gaps of at
+              least 150 seconds.
+              {!!ops.longest_gap &&
+                " Longest gap " + ops.longest_gap + " seconds."}
+            </p>
+          )}
           {!desk.demo && !ops.worker && (
             <p role="alert" className="error">
               Worker heartbeat missing. Check the service before making changes.

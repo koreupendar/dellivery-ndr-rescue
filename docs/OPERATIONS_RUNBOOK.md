@@ -47,3 +47,16 @@ Run python -m scripts.loadcheck from backend for the local eight-client desk rea
 5. On failure before commit, the original key still applies. After commit, reverse the process with the keys exchanged while writers remain stopped, or restore the matched backup and key together. Never replay carrier writes from a backup without checking current carrier evidence.
 
 The rotation script was tested against synthetic rows with rollback and commit. No production secret was rotated. A temporary PostgreSQL exercise copied only six fields from each of 2,004 pilot cases, verified the restored field set and brand references and dropped the temporary tables at commit. It was not an independent full-service backup.
+
+## Free recovery checks
+
+Run the following from backend in a development checkout. Use a locally installed PostgreSQL 17 binary directory with initdb, pg_ctl and postgres. The first exercise creates a temporary password-protected loopback cluster containing synthetic fixtures, uses two Python processes, deliberately stops only this cluster, verifies recovery and restores rows into another database. It tests the application tables and secret migration. Hosted Auth, service configuration, policies and actual disaster recovery remain separate checks.
+
+```text
+python -m scripts.postgres_drill --pg-bin PATH_TO_POSTGRES_BIN
+python -m scripts.endurance --cycles 300
+```
+
+For a hosted outage, preserve queued writes and the original encryption key. A local demo can continue for walkthroughs using the README startup steps with synthetic fixtures. Do not redirect live customer traffic or send any live carrier jobs from a restored copy. Once the original service is reachable, confirm the database and worker flags and check Analytics for gaps and uncertain actions before resuming. The app records recovered gaps of at least 150 seconds and displays the most recent 500 ending within seven days. This cannot detect an ongoing outage when the entire app is down.
+
+The carrier browser exercise requires a built frontend and Chromium. With explicit permission to provision a new test account and five test events, run python -m scripts.browser_carrier --create-five-test-events from backend. It only uses a newly provisioned carrier key. The browser connects to the local app, which verifies each write with a separate carrier read. It never uses the pilot key or real customer contact information.

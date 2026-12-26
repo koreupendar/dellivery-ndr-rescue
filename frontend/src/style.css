@@ -4,7 +4,7 @@
   color: #192f29;
   background: #f5f7f6;
   font-size: 14px;
-  --muted: #67766f;
+  --muted: #52665d;
   --stroke: #e1e7e3;
   --green: #117755;
   --pine: #102f26;
@@ -314,7 +314,7 @@ input {
   padding: 8px;
   border-radius: 7px;
   font-size: 13px;
-  color: #67766f;
+  color: #52665d;
 }
 .seg .on {
   background: white;
@@ -641,7 +641,7 @@ input {
   height: 165px;
   margin: 33px 19px 30px 30px;
   position: relative;
-  color: #74857f;
+  color: #596e65;
   font-size: 11px;
 }
 .graph svg {
@@ -788,7 +788,7 @@ tbody tr:hover {
 }
 td small {
   font-size: 11px;
-  color: #74857e;
+  color: #596e65;
 }
 .brand-name,
 .badge,
@@ -851,7 +851,7 @@ td small {
 }
 .badge.human,
 .badge.uncertain {
-  color: #b64c35;
+  color: #a23c29;
   background: #ffebe6;
 }
 .badge.closed,

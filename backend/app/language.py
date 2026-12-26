@@ -59,6 +59,25 @@ def promise(t):
 
 
 def parse_date(t):
+    t = normal(t)
+    # Do not mistake a past report for a future booking.
+    if re.search(
+        r"\b(?:kal|aaj)\b.*\b(?:nahi|nahin|mat|tha|thi|aaya|aayi)\b|\b(?:not|except|avoid)\s+(?:today|tomorrow|tmrw|kal)\b|कल.*(?:था|थी|आया|आई)|(?:இன்று|நாளை).*வேண்டாம்",
+        t,
+    ):
+        return "invalid"
+    t = re.sub(
+        r"\b(?:naalai|naalaikku|nalai|naaliki|naalaiki|tmr+w?|tmro|2moro|tom+or+ow?)\b",
+        "tomorrow",
+        t,
+    )
+    t = re.sub(r"\b(?:indru|inniku|innaiku)\b", "today", t)
+    t = re.sub(r"\b(?:parson|parsoo)\b", "parso", t)
+    t = re.sub(
+        r"\b(?:aaj|kal)\b", lambda m: "today" if m[0] == "aaj" else "tomorrow", t
+    )
+    if re.search(r"(?:today|tomorrow|आज|कल|இன்று|நாளை)\s*(?:nahi|nahin|नहीं|வேண்டாம்)", t):
+        return "invalid"
     if (
         re.search(
             r"yesterday|last week|next week|कल नहीं|(?:today|tomorrow|kal|आज|कल|நாளை|இன்று)\s*(?:or|या|/|அல்லது)\s*(?:today|tomorrow|kal|आज|कल|நாளை|இன்று)",
@@ -100,9 +119,9 @@ def parse_slot(t):
         for k, p in zip(
             tms.SLOTS,
             (
-                r"morning|mornin\b|mrng|mornng|subha|subah|सुबह|காலை",
-                r"afternoon|dopahar|दोपहर|மதியம்",
-                r"evening|evning|eveng|evng|shaam|sham\b|शाम|மாலை",
+                r"\bkaalai\b|morning|mornin\b|mrng|mornng|subha|subah|सुबह|காலை",
+                r"madhiyam|mathiyam|afternoon|dopahar|दोपहर|மதியம்",
+                r"\bmaalai\b|evening|evning|eveng|evng|shaam|sham\b|शाम|மாலை",
             ),
         )
         if re.search(p, t)

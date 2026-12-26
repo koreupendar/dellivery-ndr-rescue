@@ -55,6 +55,10 @@ export type Row = {
   reminded?: boolean;
 };
 export type Desk = {
+  next_offset?: number | null;
+  revision?: string;
+  unchanged?: boolean;
+  staff_session?: boolean;
   rows: Row[];
   brands: Brand[];
   usage: [string, string, number, number, number, number, number][];
@@ -223,9 +227,47 @@ export async function api<T>(
   const v = await r
     .json()
     .catch(() => ({ detail: "Could not reach the service" }));
-  if (r.status === 401 && path.startsWith("/api/cases/"))
+  if (
+    r.status === 401 &&
+    (path.startsWith("/api/cases/") || path.startsWith("/api/desk"))
+  )
     throw new Error("Session expired");
   if (!r.ok || v.detail)
     throw new Error(v.detail || "The service is unavailable");
   return v;
+}
+
+// Commit one consistent desk view. Never calculate analytics from a partial page.
+export async function loadDesk(
+  token: string,
+  previous?: Desk,
+  read = api,
+): Promise<Desk> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const base = "/api/desk?limit=500&compact=true";
+    const first = await read<Desk>(
+      base +
+        (previous?.revision
+          ? "&known=" + encodeURIComponent(previous.revision)
+          : ""),
+      token,
+    );
+    if (first.unchanged && previous && first.revision === previous.revision)
+      return { ...first, rows: previous.rows };
+    let offset = first.next_offset;
+    const rows = [...first.rows];
+    while (offset != null) {
+      if (offset !== rows.length || !offset)
+        throw new Error("Invalid desk page");
+      const next = await read<Desk>(base + "&offset=" + offset, token);
+      if (next.revision !== first.revision) break;
+      rows.push(...next.rows);
+      if (next.next_offset != null && next.next_offset <= offset)
+        throw new Error("Invalid desk page");
+      offset = next.next_offset;
+    }
+    if (offset == null && new Set(rows.map((r) => r.id)).size === rows.length)
+      return { ...first, rows, next_offset: null };
+  }
+  throw new Error("Queue changed during refresh. Please refresh again.");
 }

@@ -3,6 +3,7 @@ import jwt
 from fastapi import HTTPException, Request
 from . import config as cfg
 from .db import now, uid, Session, Meta
+from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 _jwks = (
@@ -70,6 +71,13 @@ def identity(request: Request):
             raise ValueError()
         claims["revocation"] = "logout:" + claims.get("session_id", claims["sub"])
         with Session() as s:
+            if "session_id" in claims and not s.scalar(
+                text(
+                    "SELECT rescue_private.active_staff(CAST(:sub AS uuid), CAST(:sid AS uuid))"
+                ),
+                {"sub": claims["sub"], "sid": claims["session_id"]},
+            ):
+                raise ValueError()
             if s.get(Meta, claims["revocation"]):
                 raise ValueError()
         return claims

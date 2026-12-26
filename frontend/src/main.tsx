@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
   LayoutDashboard,
@@ -24,7 +24,7 @@ import {
 import "@fontsource-variable/inter";
 import "./style.css";
 import "./mobile.css";
-import { Desk, api, supa, Row, reason, states, dateKey } from "./api";
+import { Desk, loadDesk, api, supa, Row, reason, states, dateKey } from "./api";
 import { watchDesk } from "./realtime";
 import { Cards, Charts, Analytics } from "./Overview";
 import { Queue, Brands, Drawer } from "./Desk";
@@ -248,15 +248,37 @@ function Workspace({ token, exit }: { token: string; exit: () => void }) {
     [n, period] = useState(7),
     [collapsed, mini] = useState(false),
     [sync, spin] = useState(false);
+  const cache = useRef<{ token: string; desk: Desk; at: number } | null>(null);
+  const seq = useRef(0);
   const reload = useCallback(async () => {
+    const id = ++seq.current;
+    const prev = cache.current;
     try {
-      const v = await api<Desk>("/api/desk", token);
+      const v = await loadDesk(
+        token,
+        prev?.token === token && Date.now() - prev.at < 60000
+          ? prev.desk
+          : undefined,
+      );
+      if (id !== seq.current) return;
+      cache.current = {
+        token,
+        desk: v,
+        at: v.unchanged && prev ? prev.at : Date.now(),
+      };
       set(v);
       warn("");
     } catch (e) {
+      if (id !== seq.current) return;
+      if ((e as Error).message === "Session expired") {
+        cache.current = null;
+        set(undefined);
+        choose("");
+        chat("");
+      }
       warn((e as Error).message);
     } finally {
-      spin(false);
+      if (id === seq.current) spin(false);
     }
   }, [token]);
   useEffect(() => {
@@ -366,6 +388,31 @@ function Workspace({ token, exit }: { token: string; exit: () => void }) {
                 : "Live sandbox events and write-back."}
             </p>
           </div>
+          {desk.staff_session && supa && (
+            <button
+              className="all-devices"
+              onClick={async () => {
+                if (
+                  !window.confirm(
+                    "Sign out of every device for this staff account?",
+                  )
+                )
+                  return;
+                try {
+                  const { error } = await supa!.auth.signOut({
+                    scope: "global",
+                  });
+                  if (error) throw error;
+                } catch {
+                  warn(
+                    "Could not confirm sign-out on other devices. Please retry.",
+                  );
+                }
+              }}
+            >
+              Sign out on all devices
+            </button>
+          )}
           <div className="who">
             <b>{desk.demo ? "DM" : "OP"}</b>
             <div>
@@ -565,7 +612,16 @@ function App() {
     return id ? (
       <Chat id={id} token={access} />
     ) : (
-      <div className="center">Open your private chat link again.</div>
+      <div className="center">
+        {(
+          {
+            hi: "अपना निजी चैट लिंक फिर से खोलें।",
+            ta: "உங்கள் தனிப்பட்ட இணைப்பை மீண்டும் திறக்கவும்.",
+            hinglish: "Apna private chat link phir se kholein.",
+          } as Record<string, string>
+        )[sessionStorage.getItem("chat-lang") || ""] ||
+          "Open your private chat link again."}
+      </div>
     );
   }
   return token ? (

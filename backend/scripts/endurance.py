@@ -21,7 +21,7 @@ from app.main import app
 from app.db import engine, Session, Job, Case, now
 
 
-def run():
+def run(cycles=45):
     values = []
 
     class Fake:
@@ -67,7 +67,7 @@ def run():
         with Session.begin() as s:
             s.add(Job(kind="poll", target=config.TENANT))
         start = time.monotonic()
-        for cycle in range(45):
+        for cycle in range(cycles):
             values.extend(pool.map(read, range(4)))
             assert client.post(path, json={"awb": "SIM"}).is_success
             with Session.begin() as s:
@@ -91,8 +91,8 @@ def run():
                 dict(
                     seconds=round(time.monotonic() - start, 1),
                     reads=len(values),
-                    callbacks=45,
-                    polls=45,
+                    callbacks=cycles,
+                    polls=cycles,
                     unique_cases=2,
                     p50_ms=statistics.median(values),
                     p95_ms=sorted(values)[math.ceil(len(values) * 0.95) - 1],
@@ -103,4 +103,11 @@ def run():
 
 
 if __name__ == "__main__":
-    run()
+    import argparse
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--cycles", type=int, default=45)
+    args = parser.parse_args()
+    if not 1 <= args.cycles <= 900:
+        parser.error("Choose 1 to 900 two-second cycles")
+    run(args.cycles)

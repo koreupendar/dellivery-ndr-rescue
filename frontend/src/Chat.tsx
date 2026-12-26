@@ -34,6 +34,7 @@ export function Messages({
     <div
       className="messages"
       role="log"
+      tabIndex={0}
       aria-label={word("Messages")}
       ref={box}
     >
@@ -68,6 +69,63 @@ export function Messages({
   );
 }
 const labels: Record<string, string[]> = {
+  Language: ["Language", "भाषा", "Bhasha", "மொழி"],
+  Message: ["Message", "संदेश", "Message", "செய்தி"],
+  send: ["Send message", "संदेश भेजें", "Message bhejein", "செய்தி அனுப்பு"],
+  desk: [
+    "Back to desk",
+    "डेस्क पर लौटें",
+    "Desk par lautein",
+    "முகப்புக்குத் திரும்பு",
+  ],
+  COD: [
+    "Cash on delivery",
+    "डिलीवरी पर नकद",
+    "Delivery par cash",
+    "பெறும்போது பணம்",
+  ],
+  PREPAID: [
+    "Prepaid",
+    "भुगतान हो गया",
+    "Payment ho gayi",
+    "முன்பணம் செலுத்தப்பட்டது",
+  ],
+  PREPAID_PENDING: [
+    "Payment pending",
+    "भुगतान लंबित है",
+    "Payment baaki hai",
+    "கட்டணம் நிலுவையில் உள்ளது",
+  ],
+  opening: [
+    "Opening your secure chat…",
+    "सुरक्षित चैट खुल रही है…",
+    "Secure chat khul rahi hai…",
+    "பாதுகாப்பான உரையாடல் திறக்கிறது…",
+  ],
+  expired: [
+    "This private link has expired. Ask delivery support for a fresh link.",
+    "यह लिंक समाप्त हो गया है। सहायता टीम से नया लिंक माँगें।",
+    "Yeh link expire ho gaya. Support se naya link maangein.",
+    "இந்த இணைப்பு காலாவதியானது. உதவிக் குழுவிடம் புதிய இணைப்பைக் கேளுங்கள்.",
+  ],
+  changed: [
+    "The request changed. Review the latest message.",
+    "अनुरोध बदल गया। नया संदेश पढ़ें।",
+    "Request badal gayi. Naya message dekhein.",
+    "கோரிக்கை மாறியுள்ளது. சமீபத்திய செய்தியைப் பாருங்கள்.",
+  ],
+  retry: [
+    "Unable to verify the update. Check the latest message before trying again.",
+    "बदलाव की पुष्टि नहीं हुई। फिर कोशिश करने से पहले नया संदेश पढ़ें।",
+    "Update verify nahi hua. Dobara koshish se pehle naya message dekhein.",
+    "மாற்றத்தைச் சரிபார்க்க முடியவில்லை. மீண்டும் முயலும் முன் சமீபத்திய செய்தியைப் பாருங்கள்.",
+  ],
+  wait: [
+    "Please wait a minute and try again.",
+    "एक मिनट बाद फिर कोशिश करें।",
+    "Ek minute baad phir koshish karein.",
+    "ஒரு நிமிடம் கழித்து மீண்டும் முயலுங்கள்.",
+  ],
   Messages: ["Messages", "संदेश", "Messages", "செய்திகள்"],
   "Rescue assistant": [
     "Rescue assistant",
@@ -227,12 +285,34 @@ export function Chat({
     [error, warn] = useState(""),
     [refusing, refuse] = useState(false);
   const path = "/api/cases/" + id;
+  const [lastLang, remember] = useState(
+    () =>
+      sessionStorage.getItem("chat-lang") || navigator.language.split("-")[0],
+  );
+  const language = c?.lang || lastLang;
+  const l = (k: string) =>
+    labels[k]?.[Object.keys(lang).indexOf(language)] || labels[k]?.[0] || k;
+  const htmlLang = language === "hinglish" ? "hi-Latn" : language;
+  useEffect(() => {
+    if (c?.lang) {
+      remember(c.lang);
+      sessionStorage.setItem("chat-lang", c.lang);
+    }
+  }, [c?.lang]);
+  const problem = error.includes("changed")
+    ? l("changed")
+    : error.includes("wait")
+      ? l("wait")
+      : l("retry");
   useEffect(() => {
     let live = true;
     const reload = () =>
       api<Detail>(path, token)
         .then((v) => {
-          if (live) set((x) => (x && x.version > v.version ? x : v));
+          if (live) {
+            set((x) => (x && x.version > v.version ? x : v));
+            warn((old) => (old === "Session expired" ? old : ""));
+          }
         })
         .catch((e) => {
           if (live) {
@@ -255,18 +335,22 @@ export function Chat({
   }, [path, token, !!back]);
   if (error === "Session expired")
     return (
-      <main className="center" role="alert">
-        This private link has expired. Ask delivery support for a fresh link.
+      <main lang={htmlLang} className="center" role="alert">
+        {l("expired")}
         {back && (
           <button className="btn" onClick={back}>
-            Back to desk
+            {l("desk")}
           </button>
         )}
       </main>
     );
   if (!c)
-    return <div className="center">{error || "Opening your secure chat…"}</div>;
-  const l = (k: string) => labels[k]?.[Object.keys(lang).indexOf(c.lang)] || k;
+    return (
+      <main lang={htmlLang} role="status" className="center">
+        {error ? problem : l("opening")}
+      </main>
+    );
+
   async function send(
     message: string,
     choice = "",
@@ -290,6 +374,8 @@ export function Chat({
       write("");
       refuse(false);
     } catch (e) {
+      if ((e as Error).message === "Session expired" && !back)
+        sessionStorage.removeItem("customer-session");
       warn((e as Error).message);
       api<Detail>(path, token)
         .then(set)
@@ -328,7 +414,7 @@ export function Chat({
     );
   };
   return (
-    <div
+    <main
       className="chat-screen"
       lang={c.lang === "hinglish" ? "hi-Latn" : c.lang}
     >
@@ -340,7 +426,7 @@ export function Chat({
       >
         <header>
           {back && (
-            <button aria-label="Back to desk" onClick={back}>
+            <button aria-label={l("desk")} onClick={back}>
               <ArrowLeft />
             </button>
           )}
@@ -352,13 +438,15 @@ export function Chat({
             )}
           </div>
           <div className="grow">
-            <h3>{c.brand}</h3>
+            <h3 role="heading" aria-level={1}>
+              {c.brand}
+            </h3>
             <small>
               {l(c.demo ? "simulated" : "support")} · {l("web")}
             </small>
           </div>
           <select
-            aria-label="Language"
+            aria-label={l("Language")}
             value={c.lang}
             disabled={busy || finished || pending || c.state === "human"}
             onChange={(e) =>
@@ -375,13 +463,13 @@ export function Chat({
         <div className="shipment">
           <span>{c.awb}</span>
           <span>
-            {c.mode.replaceAll("_", " ")} · {money(c.amount)}
+            {l(c.mode)} · {money(c.amount)}
           </span>
         </div>
         <Messages items={c.messages} language={c.lang} />
         {error && (
           <p className="error" role="alert">
-            {error}
+            {problem}
           </p>
         )}
         {busy && (
@@ -434,7 +522,7 @@ export function Chat({
                     <button
                       key={r}
                       onClick={() =>
-                        send(l("rto") + " · " + r, "rto", { reason: r })
+                        send(l("rto") + " · " + l(r), "rto", { reason: r })
                       }
                     >
                       {l(r)}
@@ -535,10 +623,10 @@ export function Chat({
                 maxLength={750}
                 value={text}
                 onChange={(e) => write(e.target.value)}
-                aria-label="Message"
+                aria-label={l("Message")}
                 placeholder={l("type")}
               />
-              <button aria-label="Send message" disabled={busy || !text.trim()}>
+              <button aria-label={l("send")} disabled={busy || !text.trim()}>
                 <Send size={19} />
               </button>
             </form>
@@ -548,6 +636,6 @@ export function Chat({
           <LockKeyhole size={12} /> {l("safe")} {finished ? "" : l("stop")}
         </footer>
       </section>
-    </div>
+    </main>
   );
 }

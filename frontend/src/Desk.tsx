@@ -369,6 +369,7 @@ export function Drawer({
   }
   return (
     <dialog
+      aria-labelledby="case-heading"
       ref={ref}
       onCancel={close}
       onClick={(e) => {
@@ -377,7 +378,7 @@ export function Drawer({
     >
       <div className="drawer">
         <div className="title">
-          <h2>{c?.awb || "Case details"}</h2>
+          <h2 id="case-heading">{c?.awb || "Case details"}</h2>
           <button aria-label="Close case" className="btn" onClick={close}>
             <X size={17} />
           </button>

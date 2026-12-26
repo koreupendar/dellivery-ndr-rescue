@@ -1,0 +1,121 @@
+import pytest
+from datetime import timedelta
+from app import language, tms, ai, auth
+from app.db import Session, Case
+
+
+@pytest.mark.parametrize(
+    "phrase,day,slot",
+    [
+        ("kal subah bhejo", 1, "morning"),
+        ("aaj shaam", 0, "evening"),
+        ("कल शाम", 1, "evening"),
+        ("இன்று மதியம்", 0, "afternoon"),
+        ("naalaikku kaalai", 1, "morning"),
+        ("inniku maalai", 0, "evening"),
+        ("day after tomorrow morning", 2, "morning"),
+        ("tmrw afternoon", 1, "afternoon"),
+    ],
+)
+def test_day_slot(phrase, day, slot):
+    assert (
+        language.parse_date(phrase) == (tms.today() + timedelta(days=day)).isoformat()
+    )
+    assert language.parse_slot(phrase) == slot
+
+
+@pytest.mark.parametrize(
+    "phrase",
+    [
+        "kal aaya tha",
+        "कल आया था",
+        "kal nahi",
+        "aaj tmrw",
+        "not tomorrow",
+        "நாளை வேண்டாம்",
+        "kal or today",
+    ],
+)
+def test_unsafe_day(phrase):
+    assert language.parse_date(phrase) == "invalid"
+
+
+def test_kal_context():
+    assert ai.minimize("kal shaam bhejo") == ["kal", "shaam", "bhejo"]
+    assert not ai.minimize("kal flat 126 shaam")
+
+
+def test_desk_changes(client, chat):
+    h, path, _, _ = chat
+    url = "/api/desk?limit=5&compact=true"
+
+    def get(suffix=""):
+        r = client.get(url + suffix, headers=h)
+        assert r.is_success
+        return r.json()
+
+    page = get()
+    known = "&known=" + page["revision"]
+    assert len(page["rows"]) == 5 and get(known)["unchanged"]
+    second = get("&offset=5")
+    assert second["revision"] == page["revision"] and "brands" not in second
+    assert get(known)["rows"] == []
+    other = auth.issue("agent", "other")
+    assert (
+        client.get(url + known, headers={"Authorization": "Bearer " + other}).json()[
+            "revision"
+        ]
+        != page["revision"]
+    )
+    with Session.begin() as s:
+        s.get(Case, path.split("/")[-1]).sentiment = "Satisfied"
+    assert get(known)["revision"] != page["revision"]
+    assert get(known)["rows"]
+
+
+def test_saturday_request_does_not_book_sunday(chat, monkeypatch):
+    from datetime import date
+
+    monkeypatch.setattr(tms, "today", lambda: date(2026, 12, 26))
+    result = chat[-1]("tmrw evning")
+    assert result["state"] == "date"
+    assert "2026-12-27" not in result["days"]
+
+
+def test_heartbeat_recovery(client, monkeypatch):
+    from app import worker
+    from app.db import Meta, now
+
+    stamp = now()
+    with Session.begin() as s:
+        s.add(Meta(id="worker", value=stamp - 301))
+        s.add(Meta(id="worker_gaps", value=[[stamp - 900000, stamp - 800000]]))
+    monkeypatch.setattr(worker, "now", lambda: stamp)
+    with Session.begin() as s:
+        worker.heartbeat(s)
+    with Session.begin() as s:
+        worker.heartbeat(s)
+    with Session() as s:
+        assert s.get(Meta, "worker_gaps").value == [[stamp - 301, stamp]]
+        assert s.get(Meta, "worker").value == stamp
+
+
+def test_cleanup_boundaries(chat, monkeypatch):
+    from app import worker
+    from app.db import Message, now
+    from sqlalchemy import select
+
+    monkeypatch.setenv("RETENTION_DAYS", "30")
+    stamp = now()
+    monkeypatch.setattr(worker, "now", lambda: stamp)
+    with Session.begin() as s:
+        old, active, recent = s.scalars(select(Case).limit(3)).all()
+        old.state = recent.state = "resolved"
+        active.state = "uncertain"
+        old.updated = active.updated = stamp - 30 * 86400 - 1
+        recent.updated = stamp - 30 * 86400
+        worker.cleanup(s)
+        for c in [old, active, recent]:
+            assert bool(s.scalar(select(Message.id).filter_by(case_id=c.id))) == (
+                c != old
+            )

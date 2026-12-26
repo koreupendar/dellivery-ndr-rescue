@@ -146,7 +146,10 @@ def test_session_db_outage(chat, client):
         assert response.status_code == 503 and "private" not in response.text
 
 
-def test_slot_corrections(chat):
+def test_slot_corrections(chat, monkeypatch):
+    from datetime import date
+
+    monkeypatch.setattr("app.tms.today", lambda: date(2026, 12, 24))
     assert language.parse_slot("day after tomorrow in the evening") == "evening"
     assert language.parse_slot("after evening") == "invalid"
     assert language.parse_date("कल या आज") == "invalid"

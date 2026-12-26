@@ -1,4 +1,4 @@
-import base64, struct
+import base64, struct, hashlib
 import hmac, logging, threading, re, json
 from collections import defaultdict, deque
 from contextlib import asynccontextmanager
@@ -479,8 +479,17 @@ def operations(u=user):
             )
         ]
         heartbeat = s.get(Meta, "worker")
+        history = s.get(Meta, "worker_gaps") if u["tenant"] == cfg.TENANT else None
+        gaps = [
+            end - start
+            for start, end in (history.value if history else [])
+            if end >= cutoff
+        ]
         return dict(
             agents=by_agent,
+            heartbeat_at=heartbeat.value if heartbeat else None,
+            gaps=len(gaps),
+            longest_gap=max(gaps, default=0),
             issues=issues,
             worker=bool(heartbeat and now() - heartbeat.value < 150),
             at=now(),
@@ -488,7 +497,13 @@ def operations(u=user):
 
 
 @app.get("/api/desk")
-def desk(u=user, offset: int = 0, limit: int | None = None):
+def desk(
+    u=user,
+    offset: int = 0,
+    limit: int | None = None,
+    known: str = "",
+    compact: bool = False,
+):
     only_staff(u)
     with Session() as s:
         q = (
@@ -503,9 +518,28 @@ def desk(u=user, offset: int = 0, limit: int | None = None):
             brands = brands.where(Brand.id == u["brand"])
         if offset < 0 or limit is not None and not 1 <= limit <= 500:
             raise HTTPException(422, "Invalid page")
+        # Read the revision and page from the same snapshot, including on a busy desk.
+        if not sqlite and limit:
+            s.execute(
+                text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+            )
+        brand_rows = list(s.scalars(brands))
+        revision = ""
+        if limit:
+            total, versions = s.execute(
+                q.with_only_columns(func.count(Case.id), func.sum(Case.version))
+            ).one()
+            scope = [
+                u["tenant"],
+                u["role"],
+                sorted((b.id, b.settings.get("name") or b.name) for b in brand_rows),
+            ]
+            tag = hashlib.sha256(json.dumps(scope).encode()).hexdigest()[:16]
+            revision = f"{tag}-{total}-{versions or 0}"
+        unchanged = bool(revision and known == revision and not offset)
         q = q.order_by(Case.updated.desc(), Case.id).offset(offset)
         if limit:
-            q = q.limit(limit + 1)
+            q = q.limit(0 if unchanged else limit + 1)
         rows = [
             dict(
                 row(c, b, t),
@@ -518,6 +552,12 @@ def desk(u=user, offset: int = 0, limit: int | None = None):
         more = limit is not None and len(rows) > limit
         if more:
             rows.pop()
+        if limit and offset and compact:
+            return dict(
+                rows=rows,
+                revision=revision,
+                next_offset=offset + len(rows) if more else None,
+            )
         failed = []
         if u["role"] == "admin":
             failed = [
@@ -547,11 +587,13 @@ def desk(u=user, offset: int = 0, limit: int | None = None):
             tenant=u["tenant"],
             demo=cfg.DEMO or u["tenant"].startswith("demo-"),
             rows=rows,
+            revision=revision,
+            unchanged=unchanged,
+            staff_session="session_id" in u,
             next_offset=offset + len(rows) if more else None,
             failed_jobs=failed,
             brands=[
-                dict(id=b.id, name=b.name, settings=b.settings)
-                for b in s.scalars(brands)
+                dict(id=b.id, name=b.name, settings=b.settings) for b in brand_rows
             ],
             usage=[list(r) for r in usage],
         )
