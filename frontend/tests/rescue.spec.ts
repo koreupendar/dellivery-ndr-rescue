@@ -32,6 +32,13 @@ test("overview and queue", async ({ page }) => {
     page.getByText("How can I help?", { exact: false }),
   ).toBeVisible();
   await button(page, "Resume assistant");
+  await button(page, "Take over");
+  page.once("dialog", (dialog) => dialog.accept());
+  await button(page, "Mark as resolved");
+  await expect(
+    page.getByRole("status").filter({ hasText: "Carrier status unchanged" }),
+  ).toBeVisible();
+  await expect(page.getByLabel("Agent message")).toHaveCount(0);
   await button(page, "Close case");
   await button(page, "Brands");
   await page.getByLabel("Brand display name").fill("Pilot Store");
@@ -52,6 +59,12 @@ test("overview and queue", async ({ page }) => {
   await page.getByLabel("Cost (₹)").fill("24");
   await page.getByLabel("Confirmed rescues").fill("3");
   await expect(page.getByText("₹8.00 per rescue")).toBeVisible();
+  const logout = page.waitForResponse((r) => r.url().endsWith("/api/logout"));
+  await button(page, "Sign out");
+  expect((await logout).status()).toBe(200);
+  await expect(page.getByText("Open your workspace")).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("Open your workspace")).toBeVisible();
 });
 test("mobile reschedule and explicit confirmation", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -114,14 +127,15 @@ test("expired customer link clears session", async ({ page }) => {
   ).toBeVisible();
 });
 
-test("ordinary logout completes before showing the login page", async ({
-  page,
-}) => {
+test("staff requests a return and customer confirms", async ({ page }) => {
   await enter(page);
-  const logout = page.waitForResponse((r) => r.url().endsWith("/api/logout"));
-  await button(page, "Sign out");
-  expect((await logout).status()).toBe(200);
-  await expect(page.getByText("Open your workspace")).toBeVisible();
-  await page.reload();
-  await expect(page.getByText("Open your workspace")).toBeVisible();
+  await button(page, "DL7842913601");
+  await button(page, "Take over");
+  await page.getByText(/Customer wants to cancel/).click();
+  await page.getByLabel("Return reason").selectOption("Wrong product");
+  await button(page, "Ask customer to confirm");
+  await expect(page.getByText(/Awaiting customer confirmation/)).toBeVisible();
+  await button(page, "Customer chat");
+  await button(page, "Yes, confirm");
+  await expect(page.locator(".closure")).toContainText("Resolved");
 });

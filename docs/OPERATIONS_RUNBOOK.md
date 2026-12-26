@@ -60,3 +60,9 @@ python -m scripts.endurance --cycles 300
 For a hosted outage, preserve queued writes and the original encryption key. A local demo can continue for walkthroughs using the README startup steps with synthetic fixtures. Do not redirect live customer traffic or send any live carrier jobs from a restored copy. Once the original service is reachable, confirm the database and worker flags and check Analytics for gaps and uncertain actions before resuming. The app records recovered gaps of at least 150 seconds and displays the most recent 500 ending within seven days. This cannot detect an ongoing outage when the entire app is down.
 
 The carrier browser exercise requires a built frontend and Chromium. With explicit permission to provision a new test account and five test events, run python -m scripts.browser_carrier --create-five-test-events from backend. It only uses a newly provisioned carrier key. The browser connects to the local app, which verifies each write with a separate carrier read. It never uses the pilot key or real customer contact information.
+
+## Closing a claimed NDR
+
+After **Take over**, send or clear any draft. Choose **Mark as resolved** only if no carrier change is needed. Confirm to close the ticket and record a timestamp and staff event. The case counts as resolved and is excluded from rescued shipments.
+
+For a cancellation, expand **Request a return**, select the reason and choose **Ask customer to confirm**. This hands the decision back to the customer. Only customer confirmation triggers the normal carrier write and verification. Check the timeline for the result. Pending and uncertain carrier actions cannot be closed manually.

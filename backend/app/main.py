@@ -225,7 +225,7 @@ class Reply(Input):
 
 
 class Control(Strict):
-    action: Literal["take", "release", "message"]
+    action: Literal["take", "release", "message", "resolve", "request_return"]
     text: str = Field(default="", max_length=600)
     version: int
 
@@ -698,7 +698,7 @@ def detail(s, c, u):
             dict(id=m.id, role=m.role, text=cfg.unseal(m.body), at=m.at)
             for m in messages
         ],
-        mine=bool(ticket and ticket.owner == u["sub"]),
+        mine=bool(ticket and ticket.active and ticket.owner == u["sub"]),
         ticket=ticket.reason if ticket and ticket.active else "",
     )
     if u["role"] != "customer":
@@ -809,6 +809,52 @@ def control(cid: str, v: Control, u=user):
             engine.transfer(s, c, "Claimed by desk", u["sub"], c.state != "human")
         elif not t or not t.active or t.owner != u["sub"]:
             raise HTTPException(409, "Claim this case first")
+        elif v.action in ("resolve", "request_return"):
+            if (
+                c.state != "human"
+                or c.stopped
+                or s.scalar(
+                    select(Action.id)
+                    .where(
+                        Action.case_id == cid,
+                        Action.status.in_(["queued", "sending", "uncertain"]),
+                    )
+                    .limit(1)
+                )
+            ):
+                raise HTTPException(409, "Review outstanding carrier actions first")
+            t.active = False
+            if v.action == "request_return":
+                if "rto" not in s.get(Brand, c.brand).settings.get(
+                    "actions", engine.ACTIONS
+                ):
+                    raise HTTPException(403, "Returns disabled for this brand")
+                if v.text not in (
+                    "Wrong product",
+                    "Not ordered",
+                    "No longer needed",
+                    "Delivery delay",
+                    "Payment issue",
+                    "Other",
+                ):
+                    raise HTTPException(422, "Choose a return reason")
+                c.summary = "Staff requested return · " + v.text
+                engine.confirm(s, c, "rto", {"reason": v.text})
+            else:
+                c.state = "resolved"
+                c.resolved = now()
+                c.pending = ""
+                c.outcome = "staff_resolution"
+                c.summary = "Resolved by staff · No carrier update"
+            for job in s.scalars(
+                select(Job).where(
+                    Job.target == cid,
+                    Job.kind.in_(["remind", "handoff"]),
+                    Job.state == "queued",
+                )
+            ):
+                job.state = "cancelled"
+            audit(s, c, c.summary, u["sub"])
         elif v.action == "release":
             t.active = False
             c.state = "waiting"

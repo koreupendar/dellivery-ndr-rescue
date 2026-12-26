@@ -335,7 +335,7 @@ export function Drawer({
       clearInterval(interval);
     };
   }, [path, token, revision]);
-  async function act(action: string) {
+  async function act(action: string, reason = "") {
     if (!c) return;
     wait(true);
     warn("");
@@ -355,7 +355,7 @@ export function Drawer({
           await api<Detail>(path + "/control", token, {
             action,
             version: c.version,
-            text,
+            text: reason || text,
           }),
         );
         write("");
@@ -443,7 +443,91 @@ export function Drawer({
                           : "Take over"}
                     </button>
                   )}
+                  {c.mine && c.state === "human" && (
+                    <button
+                      className="btn primary"
+                      disabled={busy || !!text.trim()}
+                      title={
+                        text.trim()
+                          ? "Send or clear your draft first"
+                          : "Close this NDR on the desk"
+                      }
+                      onClick={() => {
+                        if (
+                          window.confirm(
+                            "Close this NDR without a carrier update? For cancellations, use Request a return instead. This cannot be undone.",
+                          )
+                        )
+                          void act("resolve");
+                      }}
+                    >
+                      <Check size={15} />
+                      Mark as resolved
+                    </button>
+                  )}
                 </div>
+                {c.mine &&
+                  c.state === "human" &&
+                  (c.settings.actions?.includes("rto") ?? true) && (
+                    <details className="summary">
+                      <summary className="cursor-pointer font-semibold">
+                        Customer wants to cancel? Request a return
+                      </summary>
+                      <p>
+                        The customer must confirm in chat before the carrier
+                        receives the return request.
+                      </p>
+                      <form
+                        className="flex flex-wrap gap-2"
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          void act(
+                            "request_return",
+                            String(new FormData(e.currentTarget).get("reason")),
+                          );
+                        }}
+                      >
+                        <select
+                          required
+                          name="reason"
+                          aria-label="Return reason"
+                          defaultValue=""
+                        >
+                          <option value="" disabled>
+                            Choose reason
+                          </option>
+                          {[
+                            "Wrong product",
+                            "Not ordered",
+                            "No longer needed",
+                            "Delivery delay",
+                            "Payment issue",
+                            "Other",
+                          ].map((x) => (
+                            <option key={x}>{x}</option>
+                          ))}
+                        </select>
+                        <button
+                          className="btn primary"
+                          disabled={busy || !!text.trim()}
+                        >
+                          Ask customer to confirm
+                        </button>
+                      </form>
+                    </details>
+                  )}
+                {c.state === "confirmation" && c.pending.kind === "rto" && (
+                  <p role="status" className="summary">
+                    Awaiting customer confirmation · Return not yet submitted
+                  </p>
+                )}
+                {c.state === "resolved" && (
+                  <p role="status" className="summary">
+                    {c.outcome === "staff_resolution"
+                      ? "Resolved by staff · Carrier status unchanged"
+                      : "Resolved · Carrier action verified"}
+                  </p>
+                )}
                 <Messages items={c.messages} staff />
                 {open(c) && !["pending", "uncertain"].includes(c.state) && (
                   <section className="summary">

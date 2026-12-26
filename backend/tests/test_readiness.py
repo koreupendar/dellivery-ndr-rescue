@@ -134,3 +134,52 @@ def test_redaction_language(chat):
     messages = chat[-1]("मेरा ओटीपी 123456")["messages"]
     assert any("निजी जानकारी" in m["text"] for m in messages)
     assert all("123456" not in m["text"] for m in messages)
+
+
+def test_staff_resolution(chat, client):
+    from app.db import Action, Ticket
+    from sqlalchemy import select
+
+    h, path, customer, _ = chat
+
+    def control(action, version, headers=h):
+        return client.post(
+            path + "/control",
+            headers=headers,
+            json={"action": action, "version": version},
+        )
+
+    original = client.get(path, headers=h).json()
+    v = original["version"]
+    assert control("resolve", v).status_code == 409
+    v = control("take", v).json()["version"]
+    assert control("resolve", v, customer).status_code == 403
+    assert control("resolve", v - 1).status_code == 409
+    result = control("resolve", v).json()
+    assert result["state"] == "resolved" and result["resolved"] > 0
+    assert result["outcome"] == "staff_resolution" and not result["mine"]
+    assert any("Resolved by staff" in event["event"] for event in result["history"])
+    assert control("resolve", result["version"]).status_code == 409
+    with Session() as s:
+        assert not s.get(Ticket, result["id"]).active
+        assert not s.scalar(select(Action.id).filter_by(case_id=result["id"]))
+
+
+def test_staff_return_requires_customer(chat, client):
+    h, path, customer, send = chat
+    v = client.get(path, headers=h).json()["version"]
+    taken = client.post(
+        path + "/control", headers=h, json=dict(action="take", version=v)
+    ).json()
+    r = client.post(
+        path + "/control",
+        headers=h,
+        json=dict(
+            action="request_return", version=taken["version"], text="Wrong product"
+        ),
+    ).json()
+    assert r["state"] == "confirmation" and not r["mine"] and not r["actions"]
+    assert r["pending"]["data"]["reason"] == "Wrong product"
+    assert send("yes")["state"] == "resolved"
+    result = client.get(path, headers=h).json()
+    assert result["outcome"] == "rto" and len(result["actions"]) == 1
