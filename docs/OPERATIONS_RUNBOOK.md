@@ -50,7 +50,7 @@ The rotation script was tested against synthetic rows with rollback and commit. 
 
 ## Free recovery checks
 
-Run the following from backend in a development checkout. Use a locally installed PostgreSQL 17 binary directory with initdb, pg_ctl and postgres. The first exercise creates a temporary password-protected loopback cluster containing synthetic fixtures, uses two Python processes, deliberately stops only this cluster, verifies recovery and restores rows into another database. It tests the application tables and secret migration. Hosted Auth, service configuration, policies and actual disaster recovery remain separate checks.
+Run the following from backend in a development checkout. Use a locally installed PostgreSQL 17 binary directory with initdb, pg_ctl and postgres. The first exercise creates a temporary password-protected loopback cluster containing synthetic fixtures, uses two Python processes, deliberately stops only this cluster, verifies recovery and restores an encrypted archive into a fresh, independent cluster after stopping the source. It tests the application tables and secret migration. Hosted Auth, service configuration, policies and actual disaster recovery remain separate checks.
 
 ```text
 python -m scripts.postgres_drill --pg-bin PATH_TO_POSTGRES_BIN

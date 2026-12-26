@@ -35,6 +35,7 @@ test("overview and queue", async ({ page }) => {
   await button(page, "Take over");
 
   await button(page, "Mark as resolved");
+  await expect(page.getByLabel("Resolution action")).toBeFocused();
   await page.getByLabel("Resolution action").selectOption("resolve");
   await button(page, "Review resolution");
   await button(page, "Confirm resolution");

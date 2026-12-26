@@ -317,6 +317,13 @@ export function Drawer({
   }>();
   const [draftBusy, drafting] = useState(false);
   const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const trigger = document.activeElement;
+    return () => {
+      if (trigger instanceof HTMLElement && trigger.isConnected)
+        trigger.focus();
+    };
+  }, [id]);
   const path = "/api/cases/" + id;
   useEffect(() => {
     let live = true;

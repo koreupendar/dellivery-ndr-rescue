@@ -224,3 +224,26 @@ def test_fast_snapshot(client, chat):
     page = r.json()
     assert page["rows"] == base["rows"] and page["next_offset"] is None
     assert client.get(url + "&known=" + page["revision"], headers=h).json()["unchanged"]
+
+
+def test_carrier_optout_suppresses_without_followup(chat, client, monkeypatch):
+    class Suppressed(tms.Simulation):
+        def shipment(self, awb):
+            return {"status": "NDR", "opted_out": True}
+
+        def write(self, *args):
+            raise AssertionError("Unexpected write")
+
+    monkeypatch.setattr(tms, "get_carrier", lambda _: Suppressed())
+    h, path, _, send = chat
+    send("return parcel")
+    before = client.get(path, headers=h).json()
+    send("yes")
+    result = client.get(path, headers=h).json()
+    assert (
+        result["state"] == "opted_out" and result["actions"][0]["status"] == "cancelled"
+    )
+    assert not any(
+        m["role"] != "customer" for m in result["messages"][len(before["messages"]) :]
+    )
+    assert client.post(path + "/link", headers=h).status_code == 409

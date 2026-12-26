@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Detail, money } from "./api";
 
 const options = {
@@ -29,13 +29,21 @@ export function Resolution({
   const [kind, choose] = useState("");
   const [review, setReview] = useState<Record<string, string> | null>(null);
   const [approved, approve] = useState(false);
+  const selector = useRef<HTMLSelectElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (review) heading.current?.focus();
+    else selector.current?.focus();
+  }, [review]);
   const title = options[kind as keyof typeof options];
   const payment = kind === "payment-mode";
   const manual = kind === "resolve";
   return (
     <section className="summary" aria-label="Resolve NDR">
       <div className="title">
-        <h3>{review ? "Review resolution" : "Choose a resolution"}</h3>
+        <h3 tabIndex={-1} ref={heading}>
+          {review ? "Review resolution" : "Choose a resolution"}
+        </h3>
         <button className="plain" disabled={busy} onClick={close}>
           Dismiss
         </button>
@@ -55,6 +63,7 @@ export function Resolution({
       >
         <fieldset disabled={busy} className="grid gap-3 mt-3">
           <select
+            ref={selector}
             aria-label="Resolution action"
             required
             value={kind}

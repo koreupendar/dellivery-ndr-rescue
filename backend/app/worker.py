@@ -19,7 +19,7 @@ from .db import (
     audit,
     now,
 )
-from .engine import transfer, ingest, confirm, TERMINAL, ACTIONS
+from .engine import suppress_contact, transfer, ingest, confirm, TERMINAL, ACTIONS
 from .copybook import say, display
 
 log = logging.getLogger("rescue")
@@ -67,6 +67,21 @@ def dispatch(target):
     mock = isinstance(carrier, tms.Simulation)
     v = carrier.shipment(c.awb)
     ok = tms.evidence(a.kind, payload, v)
+    if v.get("opted_out") is True and a.kind != "opt-out":
+        # Carrier already suppressed contact. Do not create another opt-out write.
+        with Session.begin() as s:
+            c = lock(s, Case, a.case_id)
+            a = lock(s, Action, target)
+            suppress_contact(s, c)
+            c.outcome = "opt-out"
+            c.resolved = now()
+            c.summary = "Carrier opt-out verified · Contact stopped"
+            a.status = "verified" if ok else "cancelled"
+            a.evidence = "Carrier opt-out · " + (
+                "Action already applied" if ok else "Change blocked"
+            )
+            audit(s, c, c.summary)
+        return
     if not ok:
         if v.get("opted_out") or (c.stopped and a.kind != "opt-out"):
             raise tms.Failure(409)

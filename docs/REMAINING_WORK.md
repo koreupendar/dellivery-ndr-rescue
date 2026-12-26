@@ -1,5 +1,9 @@
 # Delivery review · 26 December 2026
 
+## Latest update
+
+[Follow-up results](TEST_REPORT.md) supersede the previous carrier provisioning blocker for the five agent actions. All five passed with a disposable live carrier and a local agent API. Full hosted browser-to-carrier testing remains separate. Recovery checks now include a fresh local cluster with the source offline.
+
 ## Free-tier follow-up
 
 * **A05, A12, H02, H11, H12** — Both free Gemma variants on OpenRouter returned 429 on their first request. A further check after cooldown had the same result. The key remains local. Gemini 3.1 and 3.5 share one provider.

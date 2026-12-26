@@ -1,3 +1,21 @@
+# Follow-up verification · 26 December 2026
+
+The hosted Gemini preview produced reattempt using 349 tokens. Direct synthetic calls to Gemini 3.1 and 3.5 Flash-Lite returned the expected intent. The backup returned a transient 503 before a separate successful retry. The rolling application budget held three calls at inspection, including one preview. These counters are distinct from Google account quotas. OpenRouter returned rate limits on GLM 5.3 and Gemma 31B and a timeout on Flint. Gemini remains the enabled provider.
+
+Fresh disposable carrier registration succeeded after earlier provisioning errors. The local agent API used one new test account and five synthetic records. A separate carrier read verified every result. This complements the earlier deployed browser checks with simulated shipments.
+
+| Agent decision | Desk | Carrier evidence |
+|---|---|---|
+| New date and slot | Resolved | REATTEMPT_SCHEDULED, requested date and morning slot |
+| Correct address | Resolved | All four address fields matched, shipment remained NDR |
+| Request prepaid | Payment pending | PREPAID_PENDING |
+| Return wrong product | Resolved | RTO_CONFIRMED |
+| Support-only closure | Resolved | No action created, original NDR and COD unchanged |
+
+Three earlier pilot jobs returned conflicts. Read-only carrier checks showed opt-out on all three shipments. No pilot action was retried or edited. Subsequent dispatches encountering a carrier opt-out suppress local contact and avoid additional carrier writes.
+
+The synthetic recovery drill wrote an encrypted archive and stopped the source before initializing an independent local PostgreSQL cluster. It verified 302 rows across 11 application tables and rotated and restored 198 encrypted fields. This test excludes Supabase Auth and actual hosted backups.
+
 # Free-tier verification · 26 December 2026
 
 The latest local checks passed 92 backend tests, eight client unit tests and nine Chromium scenarios. The offline replay matched 300 outcomes and 359 extracted fields without any remote inference. A second replay verified the separate report path for [private grading](BLIND_REVIEW.md). Automated accessibility checks use axe against login, overview, analytics, brands, queue, drawer, mobile chat and the address form. Lower contrast on five views was corrected.

@@ -124,7 +124,7 @@ def queue(s, c, proposal):
     return a.id
 
 
-def stop_case(s, c):
+def suppress_contact(s, c):
     c.stopped = True
     c.state = "opted_out"
     c.pending = ""
@@ -137,6 +137,10 @@ def stop_case(s, c):
         a.status = "cancelled"
     if ticket := s.get(Ticket, c.id):
         ticket.active = False
+
+
+def stop_case(s, c):
+    suppress_contact(s, c)
     return queue(s, c, dict(kind="opt-out", nonce=uid(), data={}))
 
 

@@ -2,6 +2,8 @@
 
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
+import json
+from cryptography.fernet import Fernet
 import argparse, os, subprocess, tempfile, secrets, socket, sys, time
 
 
@@ -28,16 +30,19 @@ def drill(binary):
                 print("Database command failed", name, p.returncode)
                 raise RuntimeError(name)
 
-        cmd(
-            "initdb",
-            "--no-locale",
-            "--encoding=UTF8",
-            "-U",
-            "drill",
-            "--auth=scram-sha-256",
-            "--pwfile=" + str(pw),
-        )
-        pw.unlink()
+        def initialise():
+            cmd(
+                "initdb",
+                "--no-locale",
+                "--encoding=UTF8",
+                "-U",
+                "drill",
+                "--auth=scram-sha-256",
+                "--pwfile=" + str(pw),
+            )
+            pw.unlink()
+
+        initialise()
 
         def start():
             cmd(
@@ -81,10 +86,6 @@ def drill(binary):
             from unittest.mock import patch
             import httpx
 
-            with db.engine.connect().execution_options(
-                isolation_level="AUTOCOMMIT"
-            ) as conn:
-                conn.execute(text("CREATE DATABASE restored"))
             db.Base.metadata.create_all(db.engine)
             with TestClient(main.app, raise_server_exceptions=False) as client:
                 h = {
@@ -153,22 +154,45 @@ print(n,m)"""
                     "Injected 429 recovered; database outage failed closed and recovered",
                     flush=True,
                 )
-            other = create_engine(url.set(database="restored"), hide_parameters=True)
+            # Exercise an actual encrypted archive and a separate PostgreSQL cluster.
+            archive = base / "snapshot.enc"
+            key_for_archive = Fernet.generate_key()
+            tables = db.Base.metadata.sorted_tables
+            with db.engine.connect().execution_options(
+                isolation_level="REPEATABLE READ"
+            ) as src:
+                snapshot = {
+                    t.name: [
+                        dict(row)
+                        for row in src.execute(
+                            select(t).order_by(*t.primary_key)
+                        ).mappings()
+                    ]
+                    for t in tables
+                }
+            archive.write_bytes(
+                Fernet(key_for_archive).encrypt(json.dumps(snapshot).encode())
+            )
+            db.engine.dispose()
+            stop()
+            dbdir = base / "independent"
+            pw.write_text(key + "\n")
+            initialise()
+            start()
+            recovered = json.loads(
+                Fernet(key_for_archive).decrypt(archive.read_bytes())
+            )
+            assert recovered == snapshot
+            other = create_engine(url, hide_parameters=True)
             db.Base.metadata.create_all(other)
-            # Table-wise logical snapshot in one consistent source transaction.
-            with (
-                db.engine.connect().execution_options(
-                    isolation_level="REPEATABLE READ"
-                ) as src,
-                other.begin() as dst,
-            ):
-                counts = []
-                for table in db.Base.metadata.sorted_tables:
-                    q = select(table).order_by(*table.primary_key)
-                    rows = src.execute(q).mappings().all()
+            counts = []
+            with other.begin() as dst:
+                for table in tables:
+                    rows = recovered[table.name]
                     if rows:
-                        dst.execute(table.insert(), [dict(r) for r in rows])
-                    assert dst.execute(q).mappings().all() == rows
+                        dst.execute(table.insert(), rows)
+                    q = select(table).order_by(*table.primary_key)
+                    assert dst.execute(q).mappings().all() == snapshot[table.name]
                     counts.append(len(rows))
                 for name in ["messages", "audit"]:
                     dst.execute(
