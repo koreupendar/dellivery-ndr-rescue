@@ -210,3 +210,17 @@ def test_agent_approved(chat, client, kind):
     assert r.is_success, r.text
     assert r.json()["outcome"] == kind
     assert client.post(path + "/control", headers=h, json=data).status_code == 409
+
+
+def test_fast_snapshot(client, chat):
+    import gzip
+
+    h = chat[0]
+    base = client.get("/api/desk", headers=h).json()
+    url = "/api/desk?limit=500&compact=true&snapshot=true"
+    r = client.get(url, headers={**h, "Accept-Encoding": "gzip"})
+    assert r.headers["content-encoding"] == "gzip"
+    assert len(gzip.compress(r.content)) < len(r.content) // 2
+    page = r.json()
+    assert page["rows"] == base["rows"] and page["next_offset"] is None
+    assert client.get(url + "&known=" + page["revision"], headers=h).json()["unchanged"]

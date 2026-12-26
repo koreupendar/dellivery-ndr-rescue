@@ -8,6 +8,7 @@ from fastapi import FastAPI, Request, HTTPException, Depends
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.middleware.gzip import GZipMiddleware
 from pydantic import BaseModel, Field, ConfigDict, model_validator
 from sqlalchemy import select, func, text
 from sqlalchemy.exc import IntegrityError
@@ -93,6 +94,8 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PUT"],
     allow_headers=["Authorization", "Content-Type", "X-Webhook-Token"],
 )
+# Compress large queue responses, leaving small token and chat responses alone.
+app.add_middleware(GZipMiddleware, minimum_size=4096, compresslevel=4)
 hits = defaultdict(deque)
 log = logging.getLogger("uvicorn.error")
 
@@ -514,12 +517,12 @@ def desk(
     limit: int | None = None,
     known: str = "",
     compact: bool = False,
+    snapshot: bool = False,
 ):
     only_staff(u)
     with Session() as s:
         q = (
-            select(Case, Brand, Ticket)
-            .join(Brand, Case.brand == Brand.id)
+            select(Case, Ticket)
             .outerjoin(Ticket, Ticket.case_id == Case.id)
             .where(Case.tenant == u["tenant"])
         )
@@ -529,12 +532,15 @@ def desk(
             brands = brands.where(Brand.id == u["brand"])
         if offset < 0 or limit is not None and not 1 <= limit <= 500:
             raise HTTPException(422, "Invalid page")
+        if snapshot and compact and limit == 500:
+            limit = 2500
         # Read the revision and page from the same snapshot, including on a busy desk.
         if not sqlite and limit:
             s.execute(
                 text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
             )
         brand_rows = list(s.scalars(brands))
+        by_brand = {b.id: b for b in brand_rows}
         revision = ""
         if limit:
             total, versions = s.execute(
@@ -553,12 +559,12 @@ def desk(
             q = q.limit(0 if unchanged else limit + 1)
         rows = [
             dict(
-                row(c, b, t),
+                row(c, by_brand[c.brand], t),
                 sentiment=c.sentiment,
                 escalation=t.reason if t and t.active else "",
                 reminded=c.reminded,
             )
-            for c, b, t in s.execute(q)
+            for c, t in s.execute(q)
         ]
         more = limit is not None and len(rows) > limit
         if more:

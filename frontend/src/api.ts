@@ -244,7 +244,7 @@ export async function loadDesk(
   read = api,
 ): Promise<Desk> {
   for (let attempt = 0; attempt < 3; attempt++) {
-    const base = "/api/desk?limit=500&compact=true";
+    const base = "/api/desk?limit=500&compact=true&snapshot=true";
     const first = await read<Desk>(
       base +
         (previous?.revision
