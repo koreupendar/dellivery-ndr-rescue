@@ -2,6 +2,20 @@
 
 LANG = ("en", "hi", "hinglish", "ta")
 TEXT = {
+    "redacted": (
+        "[Sensitive details removed]",
+        "[निजी जानकारी हटा दी गई]",
+        "[Private details hata di gayi]",
+        "[தனிப்பட்ட தகவல் நீக்கப்பட்டது]",
+    ),
+    "COD": ("Cash on delivery", "डिलीवरी पर नकद", "Delivery par cash", "பெறும்போது பணம்"),
+    "PREPAID": ("Prepaid", "भुगतान हो गया", "Payment ho gayi", "முன்பணம் செலுத்தப்பட்டது"),
+    "PREPAID_PENDING": (
+        "Payment pending",
+        "भुगतान लंबित है",
+        "Payment baaki hai",
+        "கட்டணம் நிலுவையில் உள்ளது",
+    ),
     "empathy": (
         "I’m sorry this has been frustrating.",
         "परेशानी के लिए खेद है।",

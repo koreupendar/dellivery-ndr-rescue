@@ -1,3 +1,13 @@
+# Free-tier verification · 26 December 2026
+
+The latest local checks passed 92 backend tests, eight client unit tests and nine Chromium scenarios. The offline replay matched 300 outcomes and 359 extracted fields without any remote inference. A second replay verified the separate report path for [private grading](BLIND_REVIEW.md). Automated accessibility checks use axe against login, overview, analytics, brands, queue, drawer, mobile chat and the address form. Lower contrast on five views was corrected.
+
+The ten-minute synthetic endurance test returned 28 ms median and 63 ms p95 on 1,200 desk reads with four concurrent clients. It also processed 300 polls and 300 callbacks. Run `python -m scripts.endurance --cycles 300` from backend. The optional `python -m scripts.lost_ack_browser` check uses the local frontend build and Chromium. Its offline carrier saves each change, verifies stable keys across repeated writes and returns HTTP 500 to exercise reconciliation on all five outcomes.
+
+The hosted application database temporarily copied 12 tables including 2,057 cases across workspaces and 4,235 messages. Contents matched, with no dead jobs, overdue workspaces or overdue messages in closed cases at inspection. The pilot queue contained 2,004 cases. The security advisor still flagged leaked-password screening as disabled. These checks are distinct from a durable backup.
+
+# Previous releases
+
 # Extended release checks
 
 [Release 9383f32](https://github.com/koreupendar/dellivery-ndr-rescue/actions/runs/51769778813) passed GitHub Actions, including the Docker build. Local checks passed 69 backend tests, six frontend tests, seven local browser scenarios and the 300-case offline replay. All seven hosted demo journeys passed. The live worker and database health flags were true after deployment. A fresh hosted demo produced a Gemini summary and draft without sending a chat message. See [backlog evidence](REMAINING_WORK.md) for role, race, reminder, safety and model details.
@@ -6,7 +16,7 @@ The local sustained script ran 180 desk reads over 90 seconds at four concurrent
 
 # Official brief verification
 
-The current local release passed 52 backend tests, six frontend unit checks and seven Chromium journeys. The evaluator test for a lost write response uses a synthetic TMS that applies the slot and raises a 503. Read-back confirms it. A repeated affirmative message produces no second booking. The timeline test separates brand, shipment and tenant while retaining prior attempts. OpenRouter tests use a simulated SDK transport with a dummy credential. No live OpenRouter performance claim is made.
+An earlier local release passed 52 backend tests, six frontend unit checks and seven Chromium journeys. The evaluator test for a lost write response uses a synthetic TMS that applies the slot and raises a 503. Read-back confirms it. A repeated affirmative message produces no second booking. The timeline test separates brand, shipment and tenant while retaining prior attempts. OpenRouter tests use a simulated SDK transport with a dummy credential. No live OpenRouter performance claim is made.
 
 The latest offline replay matched 300 outcomes and 359 extracted fields with no model calls. The desk tests cover deduplication, which cases count toward the rescue proxy and valid denominators for INR costs. No hidden cases or official points were measured.
 

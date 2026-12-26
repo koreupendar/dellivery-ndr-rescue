@@ -1,4 +1,16 @@
-# Delivery review · 25 December 2026
+# Delivery review · 26 December 2026
+
+## Free-tier follow-up
+
+* **A05, A12, H02, H11, H12** — Both free Gemma variants on OpenRouter returned 429 on their first request. A further check after cooldown had the same result. The key remains local. Gemini 3.1 and 3.5 share one provider.
+* **A07, D01–07, D09, D10** — All four new Gemini probes extracted the intended day and slot. Clarification covers negated, conflicting and past dates. The calendar test now verifies Sunday exclusion separately. Customer controls, errors, expired links, tracking information and private detail placeholders have localized copy. Automated accessibility checks cover eight views. A human screen-reader review remains open.
+* **C06–09, G04–06, G09** — The Supabase check copied all 12 public tables temporarily, verified contents and key relationships, and discarded the copies. An independent local restore checked 302 synthetic records in 11 application tables. Two processes enforced shared limits. A real local database stop and restart verified 503 handling and recovery. The isolated rotation round trip checked 198 encrypted fields. No production outage, secret replacement or independent backup of hosted Auth was attempted. See the [runbook](OPERATIONS_RUNBOOK.md).
+* **C08, F08** — Supabase session membership is verified per request and in the staff signal policy. Two live admin sessions each loaded five pages. Sign-out across devices rejected both tokens with HTTP 401 and cleared the second desk. Page revisions protect metrics from mixed refreshes. The client still assembles the full scoped queue in memory for reporting.
+* **D08, E01, E09** — The earlier public evaluator tests remain valid evidence for the five test-carrier outcomes. Current provisioning attempts returned HTTP 500 before a disposable account could be created, so the new live browser exercise is blocked. The pilot account was left unchanged. All five browser flows passed against an offline carrier that accepted writes and returned errors instead of acknowledging them. A simulated 429 with real PostgreSQL quota state recovered after its delay. The hosted quota was never intentionally exhausted.
+* **E08, I01–02, I05–10** — A 600-second run completed 1,200 desk reads, 300 callbacks and 300 polls with two unique events. Analytics now records worker gaps. The local demo is the fallback for walkthroughs. No full hosted rollback or guaranteed uptime through judging. Railway reported USD 0.09 covered usage and USD 0 due at inspection.
+* **H08–10** — The [review worksheet](BLIND_REVIEW.md) and offline scorer support independently supplied examples. External review, confirmed delivery outcomes and actual rescue costs require outside evidence. Outbound calls remain optional and disabled.
+
+## Earlier evidence · 25 December 2026
 
 This review maps the 96 supplied backlog IDs to actual evidence. A test result applies only to the described environment and examples. No competition score is inferred. See [model results](LLM_EVALUATION.md), [test evidence](TEST_REPORT.md), [official requirements](REQUIREMENTS_TRACEABILITY.md) and the [runbook](OPERATIONS_RUNBOOK.md).
 

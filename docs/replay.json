@@ -50,7 +50,7 @@
     "ta_matched": 49
   },
   "failures": [],
-  "median_ms": 16.68,
+  "median_ms": 22.09,
   "model_calls": 0,
   "model_success": 0,
   "model_tokens": 0

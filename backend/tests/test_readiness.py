@@ -119,3 +119,18 @@ def test_cleanup_boundaries(chat, monkeypatch):
             assert bool(s.scalar(select(Message.id).filter_by(case_id=c.id))) == (
                 c != old
             )
+
+
+@pytest.mark.parametrize(
+    "text,word", [("पार्सल कहाँ है", "डिलीवरी"), ("பார்சல் எங்கே", "பெறும்போது")]
+)
+def test_tracking_language(chat, text, word):
+    c = chat[-1](text)
+    last = c["messages"][-1]["text"]
+    assert word in last and c["awb"] in last and "Customer Not Reachable" not in last
+
+
+def test_redaction_language(chat):
+    messages = chat[-1]("मेरा ओटीपी 123456")["messages"]
+    assert any("निजी जानकारी" in m["text"] for m in messages)
+    assert all("123456" not in m["text"] for m in messages)

@@ -108,3 +108,15 @@ test("expired customer link clears session", async ({ page }) => {
     page.getByText("Open your private chat link again."),
   ).toBeVisible();
 });
+
+test("ordinary logout completes before showing the login page", async ({
+  page,
+}) => {
+  await enter(page);
+  const logout = page.waitForResponse((r) => r.url().endsWith("/api/logout"));
+  await button(page, "Sign out");
+  expect((await logout).status()).toBe(200);
+  await expect(page.getByText("Open your workspace")).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("Open your workspace")).toBeVisible();
+});

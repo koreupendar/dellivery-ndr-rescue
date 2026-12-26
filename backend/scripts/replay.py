@@ -1,6 +1,6 @@
 """Offline replay. The optional routing audit replaces all inference with a failing stub."""
 
-import os, tempfile, pathlib, json, time, sys, statistics
+import os, tempfile, pathlib, json, time, sys, statistics, argparse
 from collections import Counter
 from datetime import date
 from unittest.mock import patch
@@ -140,6 +140,17 @@ def evaluate(items):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("dataset", type=pathlib.Path)
+    parser.add_argument("--audit-routing", action="store_true")
+    parser.add_argument("--output", type=pathlib.Path)
+    args = parser.parse_args()
+    output = args.output or pathlib.Path(
+        "../docs/routing-audit.json" if hybrid else "../docs/replay.json"
+    )
+    if output.resolve() == args.dataset.resolve() or (args.output and output.exists()):
+        parser.error("Select a new report path distinct from the dataset")
+
     if hybrid and (
         not cfg.get("GEMINI_API_KEY")
         or not cfg.get("GEMINI_MODEL")
@@ -151,8 +162,7 @@ if __name__ == "__main__":
             "Hybrid replay requires a configured, measured free Gemini profile"
         )
     data = [
-        json.loads(row)
-        for row in pathlib.Path(sys.argv[1]).read_text(encoding="utf-8").splitlines()
+        json.loads(row) for row in args.dataset.read_text(encoding="utf-8").splitlines()
     ]
     with patch.object(tms, "today", return_value=date(2026, 12, 21)):
         if hybrid:
@@ -165,7 +175,5 @@ if __name__ == "__main__":
         else:
             result = evaluate(data)
     sql.dispose()
-    pathlib.Path(
-        "../docs/routing-audit.json" if hybrid else "../docs/replay.json"
-    ).write_text(json.dumps(result, indent=2) + "\n")
+    output.write_text(json.dumps(result, indent=2) + "\n")
     print(str(result)[:1200])

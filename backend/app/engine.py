@@ -217,7 +217,7 @@ def turn(
     note(
         s,
         c,
-        "[Sensitive details removed]" if nlp.sensitive(t) else text,
+        say(c, "redacted") if nlp.sensitive(t) else text,
         "customer",
         request,
     )
@@ -315,11 +315,23 @@ def turn(
     if kind in ("unsafe", "no_promise", "redirect"):
         return answer(kind)
     if kind == "info":
-        answer("wait")
+        # Keep the reason and payment label in the requested language.
+        c.state = "waiting"
+        c.pending = ""
+        mode = say(c, c.mode) if c.mode in {"COD", "PREPAID", "PREPAID_PENDING"} else ""
         note(
             s,
             c,
-            f"{c.awb} · {b.name} · {c.mode} · {c.reason.replace('_', ' ').title()}",
+            " · ".join(
+                filter(
+                    None,
+                    [
+                        c.awb,
+                        mode,
+                        say(c, c.reason, brand=b.settings.get("name") or b.name),
+                    ],
+                )
+            ),
         )
         return
     if kind not in ACTIONS:

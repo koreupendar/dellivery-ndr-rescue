@@ -18,7 +18,7 @@ Compared against the official Dellivery NDR Rescue brief supplied by the partici
 | R | Genuine history, public repository, reproducible build | GitHub, README, Dockerfile and .github/workflows/verify.yml | Public repository created 24 December 2026. Compare with the portal unlock timestamp, which the supplied text omits | PARTIAL |
 | D | Discovery, architecture, usage disclosure, runbook and walkthrough | README, ARCHITECTURE and docs directory | Cross-links checked | IMPLEMENTED |
 | H | Public frontend, backend, worker and availability through judging | frontend/vercel.json, railway.json, Supabase | Public smoke tests passed. Trial lifetime remains a risk | PARTIAL |
-| S | Participant review and submission | SUBMISSION.md | No submission performed | BLOCKED |
+| S | Participant review and submission | SUBMISSION.md | Private portal details unavailable. No submission performed | BLOCKED |
 
 The address endpoint updates address fields while leaving the shipment at NDR. The payment endpoint reports PREPAID_PENDING. These observations determine the app's wording and counters. The TMS does not document a signing header, so callbacks carry a scoped token and only cause authenticated reads.
 
@@ -36,3 +36,5 @@ The address endpoint updates address fields while leaving the shipment at NDR. T
 | Bonus | Up to 30 | Check an invalid pincode and switch to Tamil or Hindi in the web chat |
 
 Analytics groups shipments by brand and AWB within the selected period. Contacted means at least one reply, including STOP. The rescue proxy counts only shipments whose latest case was resolved through an address correction or a reattempt. Its denominator is all distinct shipments in the period. Resolution time measures elapsed time from the failed attempt to verified action, including returns. The cost calculator uses independently confirmed rescues rather than this proxy.
+
+The [latest verification record](REMAINING_WORK.md) separates live, local and still unverified work.

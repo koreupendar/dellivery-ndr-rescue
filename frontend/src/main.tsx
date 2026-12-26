@@ -589,7 +589,10 @@ function App() {
   const [token, session] = useState(
     sessionStorage.getItem("rescue-session") || "",
   );
+  const [leaving, setLeaving] = useState(false);
+  const [logoutWarning, setWarning] = useState(false);
   function enter(t: string) {
+    if (t) setWarning(false);
     sessionStorage.setItem("rescue-session", t);
     session(t);
   }
@@ -624,19 +627,46 @@ function App() {
       </div>
     );
   }
+  if (leaving)
+    return (
+      <main className="center" role="status">
+        Signing out…
+      </main>
+    );
   return token ? (
     <Workspace
       token={token}
-      exit={() => {
-        void api("/api/logout", token, {}).catch(() =>
-          console.warn("Server sign-out unavailable"),
-        );
-        supa?.auth.signOut({ scope: "local" });
+      exit={async () => {
+        setLeaving(true);
         enter("");
+        let failed = false;
+        try {
+          await api("/api/logout", token, {});
+        } catch {
+          failed = true;
+        }
+        try {
+          const result = await supa?.auth.signOut({ scope: "local" });
+          if (result?.error) failed = true;
+        } catch {
+          failed = true;
+        } finally {
+          sessionStorage.removeItem("rescue-staff");
+          setWarning(failed);
+          setLeaving(false);
+        }
       }}
     />
   ) : (
-    <Login enter={enter} />
+    <>
+      {logoutWarning && (
+        <p className="error" role="alert">
+          Local session cleared. Server sign-out could not be confirmed. If
+          needed, sign in again and use Sign out on all devices.
+        </p>
+      )}
+      <Login enter={enter} />
+    </>
   );
 }
 createRoot(document.getElementById("root")!).render(<App />);
