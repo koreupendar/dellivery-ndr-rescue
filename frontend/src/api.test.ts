@@ -6,6 +6,8 @@ import {
   group,
   shipmentStats,
   costPerRescue,
+  freeTierEstimate,
+  replaySample,
 } from "./api";
 it("counts each brand shipment once and uses the latest failure for the proxy", () => {
   const rows = [
@@ -89,3 +91,11 @@ it("groups observations by frequency", () =>
     ["b", 2],
     ["a", 1],
   ]));
+
+it("does not report zero cost for an empty queue", () => {
+  expect(freeTierEstimate(0)).toBeNull();
+  expect(freeTierEstimate(1)).toBe(0);
+  expect(freeTierEstimate(replaySample.reattempt + replaySample.address)).toBe(
+    0,
+  );
+});

@@ -271,3 +271,10 @@ export async function loadDesk(
   }
   throw new Error("Queue changed during refresh. Please refresh again.");
 }
+
+// Published aggregate counts only. No sample transcripts are bundled.
+export const replaySample = { total: 300, reattempt: 97, address: 55 };
+export function freeTierEstimate(rescues: number) {
+  const spend = 0; // Scenario in INR, assuming all service usage stays covered.
+  return costPerRescue(String(spend), String(rescues), rescues);
+}

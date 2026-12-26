@@ -44,6 +44,11 @@ test("overview and queue", async ({ page }) => {
   await button(page, "Analytics");
   await expect(page.getByText("Cost and measurement")).toBeVisible();
   await expect(page.getByText("Rescued · action proxy")).toBeVisible();
+  await expect(page.getByTestId("sample-cost")).toHaveText("₹0.00");
+  await expect(page.getByTestId("period-cost")).toHaveText("₹0.00");
+  await expect(page.getByLabel("Free-tier estimate")).toContainText(
+    "152 simulated rescues",
+  );
   await page.getByLabel("Cost (₹)").fill("24");
   await page.getByLabel("Confirmed rescues").fill("3");
   await expect(page.getByText("₹8.00 per rescue")).toBeVisible();

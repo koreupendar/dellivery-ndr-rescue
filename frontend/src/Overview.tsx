@@ -13,6 +13,8 @@ import {
   getStats,
   shipmentStats,
   costPerRescue,
+  freeTierEstimate,
+  replaySample,
   group,
   reason,
   dateKey,
@@ -348,6 +350,9 @@ export function Analytics({
   const shipments = shipmentStats(rows);
   const [spend, setSpend] = useState("");
   const [confirmed, setConfirmed] = useState("");
+  const estimate = freeTierEstimate(shipments.rescued);
+  const sampleCount = replaySample.reattempt + replaySample.address;
+  const sampleEstimate = freeTierEstimate(sampleCount);
   const cost = costPerRescue(spend, confirmed, shipments.total);
   return (
     <>
@@ -500,6 +505,48 @@ export function Analytics({
       )}
       <section className="panel pad">
         <h3>Cost and measurement</h3>
+        <section
+          aria-label="Free-tier estimate"
+          className="my-4 rounded-xl border border-emerald-200 bg-emerald-50 p-5 text-emerald-950"
+        >
+          <h4 className="font-semibold">Estimated cost per rescued shipment</h4>
+          <div className="mt-3 grid gap-4 sm:grid-cols-2">
+            <div>
+              <div className="text-sm">
+                {desk.demo ? "Demo" : "Selected period"} · {n} days
+              </div>
+              <strong className="block text-2xl" data-testid="period-cost">
+                {estimate === null
+                  ? "No qualifying shipments"
+                  : "₹" + estimate.toFixed(2)}
+              </strong>
+              <div className="text-sm">
+                {estimate === null
+                  ? "Estimate unavailable for this period"
+                  : "₹0 ÷ " + shipments.rescued + " qualifying shipments"}
+              </div>
+            </div>
+            <div>
+              <div className="text-sm">
+                Offline benchmark · {replaySample.total} conversations
+              </div>
+              <strong className="block text-2xl" data-testid="sample-cost">
+                {sampleEstimate === null
+                  ? "Unavailable"
+                  : "₹" + sampleEstimate.toFixed(2)}
+              </strong>
+              <div className="text-sm">
+                ₹0 ÷ {sampleCount} simulated rescues · {replaySample.reattempt}{" "}
+                reattempts + {replaySample.address} address corrections
+              </div>
+            </div>
+          </div>
+          <div className="mt-4 text-sm leading-relaxed">
+            Assumes free allowances cover hosting, database, AI and web chat.
+            Excludes staff time and delivery costs. A verified action counts as
+            a rescue estimate. Final delivery is unconfirmed.
+          </div>
+        </section>
         <p>
           {shipments.rescued} of {shipments.total} shipments had an address
           correction or reattempt verified on their latest case in this period.

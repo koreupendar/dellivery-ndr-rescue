@@ -77,3 +77,9 @@ The pilot corpus stays offline by owner instruction. The 300-case outcome figure
 ## Date extraction follow-up · 26 December
 
 After adding the previously omitted Hinglish day words to the permitted vocabulary, Gemini 3.1 Flash-Lite returned tomorrow and the correct slot for four new invented requests. The slots were evening in Hinglish, morning in Hindi, afternoon in Tamil and evening in English. The four calls returned 1,021 tokens in aggregate. This is a targeted regression check with language hints. The original 3/4 result remains above. Neither OpenRouter free Gemma variant completed a prediction because of upstream rate limits.
+
+## G1 cost estimate
+
+Analytics divides estimated out-of-pocket software spending by unique qualifying shipments in the selected period. The free-tier scenario assumes ₹0 for hosting, database, inference and web chat while allowances cover usage. An empty denominator displays no estimate. The separate offline reference uses the [published replay totals](replay.json) and treats each conversation as one simulated shipment. With 97 reattempts and 55 address corrections, ₹0 divided by 152 gives ₹0.00 per estimated rescue. Neither returns nor pending payments qualify. The reference is fixed across date filters. Update replaySample in frontend/src/api.ts if these published totals change.
+
+These are action-based estimates. Neither final delivery nor staff effort and transport expense are measured. Use the separate confirmed-rescue calculator when independently verified outcomes and full costs are available.
